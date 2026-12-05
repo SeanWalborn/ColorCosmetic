@@ -36,49 +36,42 @@ GRANT SELECT, INSERT, UPDATE ON projects TO color_api;
 
 Replace `color_cosmetics` with the database name you selected. Use the new login in the Web Service's internal `DATABASE_URL`. Keep the owner URL out of the running service. Tenant RLS assumes the API role does not own the tables and cannot bypass RLS.
 
-## 2. Create the Render services
+## 2. Update the existing Render Web Service
 
-Import the Blueprint from GitHub in the Dashboard, or create the services manually using the settings below. Select a Web Service plan that can reach your SMTP provider. Render Free Web Services restrict outbound SMTP on standard mail ports. Verify reachability with the plan and provider before enabling invitations or password resets.
+Open **color-cosmetics-api → Settings → Build & Deploy** in the Render Dashboard. Keep the current service and its hostname. Select the release branch containing the consolidated build after reviewing the changes. The database and the current Static Site stay in place. The Blueprint retains both entries. For the existing deployment, update the Web Service in place.
 
-| Setting | Static Site | Web Service |
-| --- | --- | --- |
-| Branch | `main` | `main` |
-| Root Directory | Leave blank, repository root | `backend` |
-| Build Command | `npm ci --include=dev && npm run build -- --base=/` | `npm ci --include=dev && npm run build` |
-| Publish Directory | `dist` | Managed by the service |
-| Start Command | Static hosting | `npm start` |
-| Health Check Path | — | `/api/health` |
-| Rewrite | `/*` → `/index.html` | — |
+| Setting | Web Service value |
+| --- | --- |
+| Root Directory | Clear `backend`. Leave this field blank for the repository root. |
+| Build Command | `npm ci --include=dev && npm run build:render` |
+| Start Command | `npm --prefix backend start` |
+| Health Check Path | `/api/health` |
+| Public URL | `https://color-cosmetics-api.onrender.com` |
 
-The app uses hash routes. A direct company URL looks like `https://app.example.com/#/company/<company-id>`. Keep the static site build separate from the GitHub Pages build, which uses the `/ColorCosmetic/` base.
+The build compiles the Vite frontend in `render` mode with base `/` and then builds the API. Express serves `dist/` and all `/api` routes on the same origin. Hash URLs such as `https://color-cosmetics-api.onrender.com/#/company/<company-id>` remain supported. There is no custom domain or DNS step.
 
-In the Dashboard, attach HTTPS domains on the same registrable domain, such as `app.example.com` and `api.example.com`. Add the DNS records and wait for both certificates. The session cookie uses `SameSite=Lax`. Use the same-site custom domains for account flows and rebuild the frontend after changing its API URL.
+The current Static Site at `https://color-cosmetic-web.onrender.com` remains available for the public site and demo. Its cross-site login limitation remains during the transition. Keep its build settings and environment variables in place.
 
-## 3. Set environment variables
+## 3. Set Web Service environment variables
 
-| Variable | Where | Value or purpose |
-| --- | --- | --- |
-| `NODE_VERSION` | Static Site and Web Service | `22` |
-| `VITE_API_BASE_URL` | Static Site | Public API origin, e.g. `https://api.example.com`, without `/api`. Required for company accounts and visible in the built frontend. |
-| `NODE_ENV` | Web Service | `production` |
-| `PORT` | Web Service | Render supplies this. Express binds to `0.0.0.0`. |
-| `DATABASE_URL` | Web Service | Internal PostgreSQL URL for the restricted API role. Secret. |
-| `FRONTEND_ORIGINS` | Web Service | Exact allowed HTTPS frontend origins, comma-separated and without trailing slashes. For example, `https://app.example.com`. |
-| `ACCOUNT_FRONTEND_URL` | Web Service | Full frontend URL, e.g. `https://app.example.com/`. Required to enable company accounts and generate email links. Its origin must appear in `FRONTEND_ORIGINS`. |
-| `SMTP_URL` | Web Service | Provider's `smtp://` URL with STARTTLS or `smtps://` URL with implicit TLS. Required with `MAIL_FROM` for invitations and resets. URL-encode credentials and save as a secret. |
-| `MAIL_FROM` | Web Service | Sender address authorized by the SMTP provider. |
-| `TRUST_PROXY_HOPS` | Web Service | Set to the verified number of trusted hops. Use `1` only if requests arrive through exactly one trusted reverse proxy. Default is `0`. Confirm rate limiting uses the actual client IP on the deployed service. |
-| `MIGRATION_DATABASE_URL` | Migration shell only | PostgreSQL owner/migration connection. Secret. |
+| Variable | Value or purpose |
+| --- | --- |
+| `NODE_VERSION` | `22` |
+| `NODE_ENV` | `production` |
+| `PORT` | Render supplies this. Express binds to `0.0.0.0`. |
+| `DATABASE_URL` | Preserve the existing internal PostgreSQL URL for the restricted `color_api` role. Secret. |
+| `FRONTEND_ORIGINS` | `https://color-cosmetics-api.onrender.com`, without a trailing slash. Keep the existing Static Site origin as an additional comma-separated entry only if needed for rollback or legacy requests. |
+| `ACCOUNT_FRONTEND_URL` | `https://color-cosmetics-api.onrender.com/`. Invitation and password-reset links use this URL. |
+| `SMTP_URL`, `MAIL_FROM` | Preserve the existing mail-provider configuration. Required for invitations and password resets. |
+| `TRUST_PROXY_HOPS` | Preserve the verified reverse-proxy configuration. |
+| `VITE_API_BASE_URL` | Omit from the Web Service. The consolidated build makes relative requests to `/api`. The old Static Site retains its own setting. |
+| `MIGRATION_DATABASE_URL` | Migration shell only, when applying schema changes. The consolidation adds no migrations. |
 
-Keep test variables, database credentials, and SMTP credentials out of the static build environment.
+## 4. Verify and cut over
 
-## 4. Verify the live release
-
-1. Deploy both services. Check that the API health endpoint returns HTTP 200 and `{"ok":true,"database":"connected"}`. Review migration history separately. The health endpoint only checks database connectivity.
-2. Open the homepage, enter the demo, and refresh a hash route. Confirm its data is isolated from account traffic.
-3. Use disposable test companies to sign up and sign in. Confirm the browser receives a `Secure`, `HttpOnly`, host-only cookie and the frontend sends it to the API. Verify an unexpected origin is rejected.
-4. Create projects in two companies. Confirm that an unauthenticated request and each company's attempt to open the other's project are rejected.
-5. Send a test invitation and password-reset email through the provider. Follow the links on the custom frontend domain and confirm successful delivery and expiry behavior.
-6. Verify PostgreSQL backup and restore procedures. Keep GitHub Pages available until the Render release passes these checks.
+1. Deploy the Web Service and check that `/api/health` returns HTTP 200 with `{"ok":true,"database":"connected"}`. Open the homepage and demo on the same hostname. Refresh a hash route and confirm it renders.
+2. With an authorized existing test account, verify login, a same-origin `/api/account/me` response of 200, refresh, and logout. Confirm the response cookie is `Secure`, `HttpOnly`, `SameSite=Lax`, and host-only. Run any signup or cross-company checks that create or modify records in a disposable environment.
+3. After verification, give users the consolidated URL. Existing users may need to sign in again. Keep the Static Site and GitHub Pages available as backups.
+4. For rollback, restore the previous Web Service release and its prior root directory (`backend`), build command (`npm ci --include=dev && npm run build`), start command (`npm start`), and frontend-origin settings. No database rollback is needed for this change.
 
 Public customer rollout still requires signup email ownership verification. The current rate limiter is process-local. A multi-instance rollout needs shared rate-limit state. Production product workflows and protected file storage require their own implementation and tenant testing.

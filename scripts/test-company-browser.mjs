@@ -58,7 +58,15 @@ try {
   await a.getByRole('heading', { name: 'Log In' }).waitFor();
   await a.goto(pathA);
   await a.getByRole('heading', { name: 'Log In' }).waitFor();
-  console.log('PASS browser signup, private project creation, refresh, two-company denial, demo isolation, and logout');
+  await a.getByLabel('Email', { exact: true }).fill(`A-admin-${suffix}@example.test`);
+  await a.getByLabel('Password', { exact: true }).fill('A long browser test password');
+  await a.getByRole('button', { name: 'Log In', exact: true }).click();
+  await a.getByRole('heading', { name: 'Private browser project' }).waitFor();
+  await a.reload();
+  await a.getByRole('heading', { name: 'Private browser project' }).waitFor();
+  await a.getByRole('button', { name: 'Log Out' }).click();
+  await a.getByRole('heading', { name: 'Log In' }).waitFor();
+  console.log('PASS browser signup, login, session refresh, private projects, two-company denial, demo isolation, and logout');
 } finally {
   await browser.close();
 }

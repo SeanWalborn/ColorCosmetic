@@ -1,12 +1,14 @@
-const apiBase = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '');
-export const accountsConfigured = Boolean(apiBase);
+const separateApiBase = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '');
+const sameOrigin = import.meta.env.MODE === 'render';
+const apiBase = sameOrigin ? '' : separateApiBase;
+export const accountsConfigured = sameOrigin || Boolean(apiBase);
 
 export class ApiError extends Error {
   constructor(public readonly status: number, message: string) { super(message); }
 }
 
 export async function accountApi<T = void>(path: string, options?: { method: 'POST' | 'PATCH'; body?: object }): Promise<T> {
-  if (!apiBase) throw new ApiError(503, 'Company accounts are unavailable in this build.');
+  if (!accountsConfigured) throw new ApiError(503, 'Company accounts are unavailable in this build.');
   let response: Response;
   try {
     response = await fetch(`${apiBase}/api/account${path}`, {
