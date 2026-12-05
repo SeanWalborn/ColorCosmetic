@@ -44,6 +44,15 @@ export const catalog = {
     appearance: z.enum(['too_pink', 'too_brown', 'too_dark', 'too_light', 'too_saturated', 'matches_reference']).nullable().default(null),
     notes: notes.default(''), status: sampleStatus.default('submitted'),
   }).strict(), fixed: ['sample_id'] },
+  references: { table: 'product_references', input: z.object({
+    item_id: id, target_item_id: optionalId.default(null), source_text: name,
+    relationship: z.enum(['reference', 'reuse_colors', 'packaging', 'supersedes']).default('reference'), notes: notes.default(''),
+  }).strict(), fixed: ['item_id'] },
+  documents: { table: 'manufacturing_documents', input: z.object({
+    filename: z.string().trim().min(1).max(200).regex(/^[^/\\\u0000-\u001f]+\.(?:pdf|pptx|docx|xlsx)$/i),
+    description: name, notes: notes.default(''), item_id: optionalId.default(null), component_id: optionalId.default(null),
+    factory_id: optionalId.default(null), run_id: optionalId.default(null),
+  }).strict(), fixed: [] },
   runs: { table: 'production_runs', input: z.object({
     item_id: id, batch_reference: name, manufactured_on: z.iso.date(), notes: notes.default(''),
     status: z.enum(['planned', 'scheduled', 'in_production', 'completed', 'cancelled']).default('planned'),
@@ -64,7 +73,9 @@ export async function readCatalog(client: PoolClient, company: string, resource:
   const { table } = catalog[resource];
   const projection = resource === 'images'
     ? 'id, description, notes, item_id, component_id, library_color_id, selection_id, sample_revision_id, supplier_id, factory_id, production_run_id, factory_sample_id, (object_key IS NOT NULL) AS has_file'
-    : '*';
+    : resource === 'documents'
+      ? 'id,filename,description,notes,item_id,component_id,factory_id,run_id,mime_type,(object_key IS NOT NULL) AS has_file'
+      : '*';
   const { rows } = record
     ? await client.query(`SELECT ${projection} FROM ${table} WHERE company_id = $1 AND id = $2`, [company, record])
     : await client.query(`SELECT ${projection} FROM ${table} WHERE company_id = $1 ORDER BY created_at, id`, [company]);
@@ -134,6 +145,20 @@ export async function saveCatalog(client: PoolClient, company: string, actor: st
     } else if (changes.status && changes.status !== 'approved') {
       changes.approved_by = null;
       changes.approved_at = null;
+    }
+  }
+  if (resource === 'documents' && record && current.has_file && 'filename' in changes && changes.filename !== current.filename) {
+    throw new HttpError(409, 'Create a new document reference to attach a different file.');
+  }
+  if (resource === 'documents') {
+    const document = { ...current, ...changes };
+    if (document.run_id) {
+      const { rows: [run] } = await client.query('SELECT item_id, factory_id FROM production_runs WHERE company_id=$1 AND id=$2',
+        [company, document.run_id]);
+      if (!run || (document.item_id && document.item_id !== run.item_id) ||
+        (document.factory_id && document.factory_id !== run.factory_id)) {
+        throw new HttpError(400, 'The document must match its production run’s item and factory.');
+      }
     }
   }
   if (resource === 'images' && !record) changes.uploaded_by = actor;

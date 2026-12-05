@@ -274,6 +274,48 @@ test('the catalog persists the complete item-to-revision chain and rejects dupli
   assert.equal(snapshot.colors.length, 1);
   assert.equal(snapshot.revisions.find(entry => entry.id === revision.id).status, 'approved');
   assert.equal((await request(`${baseB}/workspace/items/${item.id}`, { method: 'DELETE', cookie: adminB })).status, 409);
+  const earlier = await add('items', { project_id: project, item_number: '25882', name: 'Previous shade set', category: 'Lip' });
+  const reference = await add('references', { item_id: item.id, source_text: '25882', relationship: 'reuse_colors' });
+  assert.equal(reference.target_item_id, null);
+  const confirmed = await request(`${root}/references/${reference.id}`, { method: 'PATCH', cookie: adminB, body: { target_item_id: earlier.id } });
+  assert.equal(confirmed.status, 200);
+  assert.equal((await confirmed.json()).target_item_id, earlier.id);
+  assert.equal((await request(`${root}/references/${reference.id}`, { method: 'PATCH', cookie: adminB, body: { target_item_id: item.id } })).status, 400);
+  const document = await add('documents', { filename: 'spec.pdf', description: 'Manufacturing tolerances',
+    item_id: item.id, component_id: component.id, factory_id: factory.id, run_id: batch.id });
+  assert.equal(document.has_file, false);
+  const filePath = `${root}/documents/${document.id}/file`;
+  const pdf = Buffer.from('%PDF-1.4\n%%EOF');
+  const sendFile = (body: Buffer) => fetch(base + filePath, { method: 'POST',
+    headers: { Cookie: adminB, Origin: origin, 'Content-Type': 'application/octet-stream' }, body });
+  assert.equal((await sendFile(Buffer.from('invalid'))).status, 415);
+  assert.equal((await sendFile(pdf)).status, 204);
+  const downloaded = await request(filePath, { cookie: adminB });
+  assert.match(downloaded.headers.get('content-disposition') ?? '', /attachment/);
+  assert.deepEqual(Buffer.from(await downloaded.arrayBuffer()), pdf);
+  assert.equal((await request(filePath + '?view=1', { cookie: adminB })).headers.get('content-type'), 'application/pdf');
+  const deck = await add('documents', { filename: 'factory.pptx', description: 'Factory presentation', item_id: item.id });
+  const deckPath = `${root}/documents/${deck.id}/file`;
+  const deckBytes = await fixturePptx();
+  assert.equal((await fetch(base + deckPath, { method: 'POST', headers: {
+    Cookie: adminB, Origin: origin, 'Content-Type': 'application/octet-stream',
+  }, body: deckBytes })).status, 204);
+  assert.deepEqual(Buffer.from(await (await request(deckPath, { cookie: adminB })).arrayBuffer()), deckBytes);
+
+
+  const archive = await request(`${baseB}/workspace-report`, { method: 'POST', cookie: adminB,
+    body: { scope: 'project', record: project, sections: ['items', 'colors'] } });
+  assert.equal(archive.status, 201);
+  const archiveId = (await archive.json()).id;
+  const archivePath = `${baseB}/saved-reports/${archiveId}`;
+  assert.equal((await request(`${root}/items/${item.id}`, { method: 'PATCH', cookie: adminB,
+    body: { name: 'Changed after snapshot' } })).status, 200);
+  const persisted = await (await request(archivePath, { cookie: adminB })).json();
+  assert(persisted.items.some(item => item.name === 'Reviewed duo'));
+  assert.deepEqual(persisted.revisions, []);
+  const reportDownload = await request(archivePath + '/download', { cookie: adminB });
+  assert.match(reportDownload.headers.get('content-disposition') ?? '', /attachment/);
+  assert.match(await reportDownload.text(), /Reviewed duo/);
   const temporary = await add('colors', { name: 'Temporary swatch', internal_code: 'TEMP' });
   assert.equal((await request(`${baseB}/workspace/colors/${temporary.id}`, { method: 'DELETE', cookie: adminB })).status, 204);
   assert.equal((await request(`${root}/colors/${temporary.id}`, { cookie: adminB })).status, 404);
@@ -281,6 +323,10 @@ test('the catalog persists the complete item-to-revision chain and rejects dupli
 
   const otherCompany = await register(`Catalog outsider ${run}`, `outsider-${run}@example.test`);
   const otherRoot = `/companies/${otherCompany.id}/catalog`;
+  assert.equal((await request(filePath, { cookie: otherCompany.cookie })).status, 404);
+  assert.equal((await request(archivePath + '/download', { cookie: otherCompany.cookie })).status, 404);
+  assert.equal((await request(`${otherRoot}/references/${reference.id}`, { cookie: otherCompany.cookie })).status, 404);
+
   assert.equal((await request(`${baseB}/workspace-report?scope=item&record=${item.id}`, { cookie: otherCompany.cookie })).status, 404);
   assert.equal((await request(`/companies/${otherCompany.id}/workspace-report?scope=item&record=${item.id}`, { cookie: otherCompany.cookie })).status, 404);
   assert.equal((await request(`${baseB}/history/items/${item.id}`, { cookie: otherCompany.cookie })).status, 404);
@@ -355,6 +401,10 @@ test('an administrator can stage, review, and commit a private PowerPoint withou
   const renamed = items.find(item => item.item_number === 'ROSCOSQ136');
   assert(result.itemIds.includes(created.id));
   assert(result.itemIds.includes(renamed.id));
+  const sourceReferences = await (await request(root + '/catalog/references', { cookie: adminB })).json();
+  assert(sourceReferences.some(reference => reference.item_id === renamed.id &&
+    reference.source_text === '25882' && reference.target_item_id === null));
+
   const images = await (await request(root + '/catalog/images', { cookie: adminB })).json();
   const imported = images.find(image => image.item_id === renamed.id);
   assert.equal(imported.has_file, true);

@@ -10,6 +10,7 @@ export const fixtureImage = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC
 export async function fixturePptx(badXml = false) {
   const zip = new ZipFile();
   const parts: Record<string, string | Buffer> = {
+    '[Content_Types].xml': '<Types/>',
     'ppt/presentation.xml': xml('<p:sldIdLst><p:sldId r:id="first"/><p:sldId r:id="second"/></p:sldIdLst>'),
     'ppt/_rels/presentation.xml.rels': xml(relation('first', 'slide', 'slides/slide7.xml') + relation('second', 'slide', 'slides/slide2.xml')),
     'ppt/slides/slide7.xml': (badXml ? '<!DOCTYPE root [<!ENTITY example "unsafe">]>' : '') + xml(

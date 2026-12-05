@@ -1,4 +1,5 @@
-import { companyReport } from '../controllers/reports.js';
+import { authorizeDocumentUpload, companyDocument } from '../controllers/documents.js';
+import { companyReport, companySavedReports } from '../controllers/reports.js';
 import { removeWorkspaceRecord, workspaceHistory, workspaceOverview } from '../controllers/workspace.js';
 import { importsRouter } from '../controllers/imports.js';
 import { raw } from 'express';
@@ -260,3 +261,12 @@ accountsRouter.get('/companies/:company/workspace', workspaceOverview);
 accountsRouter.get('/companies/:company/history/:resource/:record', workspaceHistory);
 accountsRouter.delete('/companies/:company/workspace/:resource/:record', removeWorkspaceRecord);
 accountsRouter.get('/companies/:company/workspace-report', companyReport);
+accountsRouter.get('/companies/:company/catalog/documents/:document/file', companyDocument);
+accountsRouter.post('/companies/:company/catalog/documents/:document/file', authorizeDocumentUpload,
+  raw({ type: 'application/octet-stream', limit: '20mb' }), companyDocument);
+
+accountsRouter.post('/companies/:company/workspace-report', companyReport);
+accountsRouter.get('/companies/:company/saved-reports', companySavedReports);
+accountsRouter.get('/companies/:company/saved-reports/:saved', companySavedReports);
+accountsRouter.get('/companies/:company/saved-reports/:saved/:output', companySavedReports);
+accountsRouter.get('/companies/:company/saved-reports/:saved/:output/:image', companySavedReports);

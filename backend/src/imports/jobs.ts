@@ -219,6 +219,18 @@ export async function commitImport(company: string, actor: string, id: string) {
       const product = await saveCatalog(client, company, actor, 'administrator', 'items', {
         ...(review.decision === 'update' ? reviewedItem : item), project_id: job.project_id,
       }, existing.rows[0]?.id);
+      const { rows: references } = await client.query(
+        `SELECT DISTINCT reference.number FROM import_slides slide
+          CROSS JOIN LATERAL jsonb_array_elements_text(slide.evidence->'relatedItemNumbers') AS reference(number)
+          WHERE slide.company_id=$1 AND slide.job_id=$2 AND slide.slide_number=ANY($3::integer[])`,
+        [company, id, row.source_slides]);
+      for (const { number } of references) {
+        if (number.toLowerCase() === item.item_number.toLowerCase()) continue;
+        await client.query(
+          `INSERT INTO product_references (company_id,item_id,source_text,relationship,notes)
+           VALUES ($1,$2,$3,'reference','Possible reference from PowerPoint. Confirm the linked record.')
+           ON CONFLICT DO NOTHING`, [company, product.id, number]);
+      }
       const componentIds: string[] = [];
       for (const component of components) componentIds.push((await saveCatalog(client, company, actor, 'administrator', 'components',
         { ...component, item_id: product.id })).id);
