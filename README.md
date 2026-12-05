@@ -51,3 +51,15 @@ The deployment workflow is `.github/workflows/deploy-pages.yml`. In the GitHub r
 Expected website: https://seanwalborn.github.io/ColorCosmetic/
 
 To preview the production build locally, run `npm run build` and `npm run preview`, then open the printed URL (normally `http://localhost:4173/ColorCosmetic/`). No secrets or backend are required for deployment. Local browser data is not shared between visitors. Demo user switching is a simulation; the site does not provide real authentication.
+
+## Application modes and API
+
+The public homepage links to the interactive browser demo. Product items can reuse Color Library references, store their own formulation details, and track factory samples, images, production runs, and printable reports. Reset Demo clears this application's browser data after confirmation. Existing browser workspaces retain their projects and colors on upgrade.
+
+The Express API provides account registration, sessions, company administration, and private projects when configured. The browser demo keeps its data independent of the API. See the [backend guide](backend/README.md) for PostgreSQL, local testing, Render configuration, and the remaining production integrations.
+
+### Browser checks
+
+Use Chromium with `CHROMIUM_PATH` or install the Playwright Chromium binary. With the Vite development server running, execute `npm run test:demo`. Set `DEMO_BASE_URL` to override its default local URL. The script opens a fresh browser context, exercises the item and sample workflow, and writes a temporary PDF.
+
+For `npm run test:company`, set `COMPANY_TEST_BASE_URL` to a frontend configured with the test API. Use an isolated database because this check registers new companies and creates a project.

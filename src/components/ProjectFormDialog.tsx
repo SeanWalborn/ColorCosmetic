@@ -10,7 +10,11 @@ export default function ProjectFormDialog({ project, onSave, onClose }: { projec
     event.preventDefault();
     const members = [...new Set(draft.members.split(',').map(member => member.trim()).filter(Boolean))];
     if (!draft.name.trim() || !draft.company.trim() || !draft.description.trim() || !members.length) { setError('Enter a project name, description, company, and at least one member.'); return; }
-    onSave({ ...draft, name: draft.name.trim(), description: draft.description.trim(), company: draft.company.trim(), members });
+    try {
+      onSave({ ...draft, name: draft.name.trim(), description: draft.description.trim(), company: draft.company.trim(), members });
+    } catch (reason) {
+      setError((reason as Error).message);
+    }
   }
   return <dialog className="create-dialog project-form-dialog" ref={ref} aria-labelledby="project-form-title" onCancel={onClose} onClick={event => { if (event.target === ref.current) onClose(); }}>
     <div className="dialog-heading"><div><div className="eyebrow">FROM CONCEPT TO COLLECTION</div><h2 id="project-form-title">{project ? 'Edit project' : 'Create project'}</h2></div><button className="icon-button" aria-label="Close dialog" onClick={onClose}><X size={20}/></button></div>

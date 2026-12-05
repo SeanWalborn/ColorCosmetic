@@ -24,6 +24,7 @@ export interface DevelopmentColor {
   name: string;
   hex: string;
   projectId: string;
+  pantone?: string;
   status: 'In development' | 'Awaiting approval' | 'Approved';
   revision: number;
   updatedAt: string;
@@ -42,7 +43,7 @@ export const developmentProjects: DevelopmentProject[] = [
   { id: 'blush', description: 'Soft-focus powder blushes inspired by petals and sun-warmed apricot. Refine payoff and preserve the approved shade across pressed powder batches.', company: 'Aurelia Beauty', createdAt: '2026-09-03T09:00:00-07:00', members: ['Maya Patel', 'Alex Morgan'], name: 'Blush Collection', category: 'Cheek color', status: 'Development', updatedAt: '2026-10-14T16:10:00-07:00' },
 ];
 export const developmentColors: DevelopmentColor[] = [
-  { company: 'Aurelia Beauty', productType: 'Lipstick', supplier: 'Milano Color Labs', factory: 'Crema, Italy · MCL-02', formula: 'Satin Lip · SL-204', id: 'LIP-001', name: 'Guava Kiss', hex: '#CD7E79', projectId: 'summer-lip', status: 'In development', revision: 3, updatedAt: '2026-10-15T15:20:00-07:00' },
+  { company: 'Aurelia Beauty', productType: 'Lipstick', supplier: 'Milano Color Labs', factory: 'Crema, Italy · MCL-02', formula: 'Satin Lip · SL-204', id: 'LIP-001', pantone: '202 C', name: 'Guava Kiss', hex: '#CD7E79', projectId: 'summer-lip', status: 'In development', revision: 3, updatedAt: '2026-10-15T15:20:00-07:00' },
   { company: 'Atelier Skin', productType: 'Foundation', supplier: 'Lyon Formulation', factory: 'Lyon, France · LF-01', formula: 'Skin Fluid · SF-301', id: 'FND-001', name: 'Warm Sand', hex: '#D5B59A', projectId: 'fall-foundation', status: 'Awaiting approval', revision: 2, updatedAt: '2026-10-15T13:45:00-07:00' },
   { company: 'Aurelia Beauty', productType: 'Lipstick', supplier: 'Milano Color Labs', factory: 'Crema, Italy · MCL-02', formula: 'Satin Lip · SL-204', id: 'LIP-002', name: 'Berry Velvet', hex: '#713849', projectId: 'summer-lip', status: 'Awaiting approval', revision: 4, updatedAt: '2026-10-15T10:30:00-07:00' },
   { company: 'Aurelia Beauty', productType: 'Blush', supplier: 'Lyon Formulation', factory: 'Lyon, France · LF-01', formula: 'Soft Press · SP-106', id: 'BLH-001', name: 'Soft Petal', hex: '#E7BDB7', projectId: 'blush', status: 'In development', revision: 2, updatedAt: '2026-10-14T16:10:00-07:00' },
