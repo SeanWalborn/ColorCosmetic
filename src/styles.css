@@ -100,3 +100,17 @@ dl.item-fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px)
 .account-panel { max-width: 540px; width: 100%; }
 .account-panel .primary-button { justify-self: start; }
 .company-page .item-fields { max-width: 620px; }
+
+.company-navigation { gap: 8px; flex-wrap: wrap; margin-block: 1rem; }
+.company-navigation [aria-current="page"] { font-weight: 700; }
+.workspace-filters { align-items: end; flex-wrap: wrap; }
+.workspace-table-scroll { overflow-x: auto; }
+.workspace-comparison { width: 100%; border-collapse: collapse; }
+.workspace-comparison :is(th, td) { padding: 0.6rem; text-align: start; border-bottom: 1px solid var(--border); vertical-align: top; }
+.workspace-comparison td { min-width: 10rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.workspace-thumbnail { display: block; max-width: min(100%, 200px); max-height: 160px; object-fit: contain; }
+@media print {
+  body:has(.company-print-report) .landing-header,
+  body:has(.company-print-report) footer,
+  body:has(.company-print-report) .company-page > :not(:has(.company-print-report)) { display: none !important; }
+}

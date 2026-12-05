@@ -1,6 +1,6 @@
 # Company product development and PowerPoint review
 
-Test these features with a disposable PostgreSQL 17 database and a private development bucket. This release adds migrations `004_product_workspace.sql` and `005_pptx_import.sql`. It does not apply them on startup.
+Test these features with a disposable PostgreSQL 17 database and a private development bucket. This release adds migrations `004_product_workspace.sql`, `005_pptx_import.sql`, and `006_workspace_history.sql`. It does not apply them on startup.
 
 ## Local setup
 
@@ -19,9 +19,10 @@ Before running the migration command, set `MIGRATION_DATABASE_URL` to the dispos
 GRANT SELECT, INSERT, UPDATE ON
   product_items, item_components, library_colors, item_color_selections,
   suppliers, factories, formulas, factory_samples, sample_revisions, image_metadata,
-  import_jobs, import_candidates
+  import_jobs, import_candidates, production_runs
 TO color_api;
-GRANT SELECT, INSERT ON import_slides, import_media TO color_api;
+GRANT SELECT, INSERT ON import_slides, import_media, workspace_history TO color_api;
+GRANT DELETE ON projects, product_items, library_colors, image_metadata TO color_api;
 ```
 
 For a local HTTP check, set `NODE_ENV=development`, `FRONTEND_ORIGINS=http://localhost:3001`, and `ACCOUNT_FRONTEND_URL=http://localhost:3001/`. Open `http://localhost:3001/`. For production-cookie testing use HTTPS with the matching frontend origin.
@@ -48,3 +49,7 @@ PPTX_TEST_FILE=/tmp/color-cosmetics-synthetic.pptx npm run test:import
 - Use a separate Render staging Web Service, database, and private object store to validate the real file with approval. The staged source and extracted images are company-private and are never used by Demo Mode.
 - The background task runs within the API service. After a restart interrupts processing, an administrator can retry once the 15-minute processing window has passed. A dedicated worker and automated recovery are follow-up work for larger or concurrent imports.
 - Agree on document retention with the company. Never expire all objects under the import prefix indiscriminately since committed image records can still refer to those objects. Define cleanup that checks PostgreSQL references before removing private objects.
+
+### Dashboard and reports
+
+In the signed-in company, the navigation opens real projects, colors, formulations, samples, revisions, production runs, photos, and reports. Use **Change history** on a record for before/after changes since migration 006. Select **Compare** on up to four samples or revisions. Under **Reports**, choose a project, product specification, or color library view, select sections, and generate the report. Administrators and managers can use the application’s **Print / Save PDF** action. See the [parity matrix](WORKSPACE_PARITY.md) for the remaining workflow differences.

@@ -43,7 +43,7 @@ NODE
 )
 ```
 
-Confirm the host from Render as well as the database name. On a fresh staging DB the first run applies `001` through `005`. On a database already at `003`, only `004_product_workspace.sql` and `005_pptx_import.sql` should apply. The second run should apply zero migrations. The runner takes an advisory lock, checks recorded file checksums, and commits the changes in one transaction. Do not edit applied files or seed staging with a production export.
+Confirm the host from Render as well as the database name. On a fresh staging DB the first run applies `001` through `006`. On a database already at `003`, only `004_product_workspace.sql`, `005_pptx_import.sql`, and `006_workspace_history.sql` should apply. The second run should apply zero migrations. The runner takes an advisory lock, checks recorded file checksums, and commits the changes in one transaction. Do not edit applied files or seed staging with a production export.
 
 Use an owner `psql` session to verify migration history and create the role. The interactive `\password` command avoids putting the password in SQL history. Use a generated password. Skip `CREATE ROLE` if the restricted role already exists **on this database instance**, and verify its attributes instead.
 
@@ -60,8 +60,9 @@ GRANT SELECT, INSERT, UPDATE ON companies, users, company_memberships, company_i
 GRANT SELECT, INSERT, DELETE ON account_sessions, password_resets TO color_api;
 GRANT SELECT, INSERT, UPDATE ON product_items, item_components, library_colors, item_color_selections,
   suppliers, factories, formulas, factory_samples, sample_revisions, image_metadata,
-  import_jobs, import_candidates TO color_api;
-GRANT SELECT, INSERT ON import_slides, import_media TO color_api;
+  import_jobs, import_candidates, production_runs TO color_api;
+GRANT SELECT, INSERT ON import_slides, import_media, workspace_history TO color_api;
+GRANT DELETE ON projects, product_items, library_colors, image_metadata TO color_api;
 
 SELECT rolname, rolsuper, rolcreatedb, rolcreaterole, rolbypassrls
 FROM pg_roles WHERE rolname = 'color_api';
@@ -113,7 +114,7 @@ Manually deploy **staging** after migrations and grants. Expect `/api/health` to
 
 1. Create two independent synthetic staging companies in separate browser profiles. In company A, create a project, then open **Product and color workspace**. Create an item with an item number and packaging instructions. Add two components.
 2. Create one **Color Library** record. Link it from two shade selections, including a component-specific selection. Confirm a second item entry with the same normalized item number is rejected.
-3. Add a supplier and two factories. Create formula version 1 with ingredient notes and link it to a shade. Create two factory samples against the same library color. Give their revisions different appearance notes and approximate HEX values. Open each sample's and revision's **View details** and compare their values. Add a second revision to one factory's sample and verify the other's history is unchanged. The production workspace exposes separate records for comparison. The existing side-by-side comparison remains in Demo Mode.
+3. Add a supplier and two factories. Create formula version 1 with ingredient notes and link it to a shade. Create two factory samples against the same library color. Give their revisions different appearance notes and approximate HEX values. Open each sample's and revision's **View details** and compare their values. Add a second revision to one factory's sample and verify the other's history is unchanged. Select **Compare** on both sample records for the company side-by-side view. Repeat from **Revisions** to compare specific versions.
 4. Approve a revision as an administrator or manager. Verify a viewer cannot write and a developer cannot approve. Create formula version 2 for new work and confirm the approved revision still displays version 1.
 5. Add an **Image reference**, link it to the item or sample revision, and attach a synthetic JPEG, PNG, or WebP. Open it, reload, and open it again. Confirm catalogs and images remain available after reload. See [testing commands and fixtures](PRODUCT_WORKSPACE.md).
 
@@ -155,5 +156,9 @@ Manually deploy **staging** after migrations and grants. Expect `/api/health` to
 ## 8. Rollback
 
 1. **Application:** In the production Web Service's **Events** or deploy history, select the last known good deploy and use **Rollback** if available, or deploy the recorded revision with its previous build/start settings. Check environment settings separately. Keep the existing database URL and existing Static Site. Verify health and sign-in as soon as the rollback completes.
-2. **Database:** Migrations `004` and `005` add tables and columns and leave prior tables in place. For a code-only rollback, retain the schema and preserve records created after the release. There are no down migrations. Do not drop tables, delete migration history, or restore over a live primary as routine rollback.
+2. **Database:** Migrations `004` through `006` add tables, columns, and history triggers and leave prior tables in place. For a code-only rollback, retain the schema and preserve records created after the release. There are no down migrations. Do not drop tables, delete migration history, or restore over a live primary as routine rollback.
 3. **Recovery when schema or data is damaged:** Pause writes, capture a backup of the current state, and restore the chosen backup or point-in-time snapshot to a **new** database. Validate it, reapply restricted roles and grants, and reconcile writes after the recovery point. With explicit approval, switch the Web Service's `DATABASE_URL` to the validated recovery instance. Keep the old instance and the private objects for reconciliation. Restoring to an earlier point can lose later writes. Object keys in restored database rows must remain readable from the corresponding bucket versions. Verify tenant isolation before resuming writes.
+
+### Release compatibility
+
+Keep the migration 006 history grants during a code-only rollback. Its triggers still run when an older application writes catalog or project rows. Earlier app revisions may record these entries without an actor. Leave the new tables and private storage objects in place. Do not grant UPDATE or DELETE on `workspace_history` to the API role.

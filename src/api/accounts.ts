@@ -12,7 +12,7 @@ export function accountUrl(path: string) {
   return `${apiBase}/api/account${path}`;
 }
 
-export async function accountApi<T = void>(path: string, options?: { method: 'POST' | 'PATCH'; body?: object }): Promise<T> {
+export async function accountApi<T = void>(path: string, options?: { method: 'POST' | 'PATCH' | 'DELETE'; body?: object }): Promise<T> {
   const url = accountUrl(path);
   let response: Response;
   try {

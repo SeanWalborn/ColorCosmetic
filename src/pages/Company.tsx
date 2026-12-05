@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import CompanyOverview from '../components/CompanyOverview';
+import CompanyReports from '../components/CompanyReports';
 import CompanyImports from '../components/CompanyImports';
 import CompanyCatalog from '../components/CompanyCatalog';
 import CompanyProjects from '../components/CompanyProjects';
@@ -15,6 +17,11 @@ interface CompanyData {
 export default function Company({ profileOnly = false }: { profileOnly?: boolean }) {
   const { companyId } = useParams();
   const navigate = useNavigate();
+  const [search] = useSearchParams();
+  const section = search.get('section') ?? 'dashboard';
+  const catalogResource = search.get('resource') ?? undefined;
+  const catalogRecord = search.get('record') ?? undefined;
+  const catalogKey = `${companyId}:${catalogResource}:${catalogRecord}`;
   const [profile, setProfile] = useState<Profile>();
   const [company, setCompany] = useState<CompanyData>();
   const [error, setError] = useState('');
@@ -91,15 +98,32 @@ export default function Company({ profileOnly = false }: { profileOnly?: boolean
       <button className="primary-button" disabled={busy}>Save Profile</button>
     </form>}
     {company && <>
-      <details className="section-block" onToggle={event => setCatalogOpen(event.currentTarget.open)}>
+      <nav className="heading-actions company-navigation" aria-label="Company workspace navigation">
+        {[
+          ['dashboard', 'Dashboard'], ['projects', 'Projects'], ['catalog&resource=items', 'Product items'],
+          ['catalog&resource=colors', 'Color Library'], ['catalog&resource=samples', 'Factory samples'],
+          ['catalog&resource=formulas', 'Formulations'], ['catalog&resource=revisions', 'Revisions'],
+          ['catalog&resource=runs', 'Production runs'], ['catalog&resource=images', 'Photos'],
+          ['reports', 'Reports'], ['team', 'Team'], ...(admin ? [['imports', 'PowerPoint imports']] : []),
+        ].map(([key, label]) => <Link className="secondary-button" key={key}
+          aria-current={key === (catalogResource && section === 'catalog' ? `catalog&resource=${catalogResource}` : section) ? 'page' : undefined}
+          to={`?section=${key}`}>{label}</Link>)}
+      </nav>
+      {section === 'dashboard' && <CompanyOverview key={company.details.id} companyId={company.details.id}/>}
+      {section === 'dashboard' && <details className="section-block" onToggle={event => setCatalogOpen(event.currentTarget.open)}>
         <summary>Product and color workspace</summary>
         {catalogOpen && <CompanyCatalog key={company.details.id} companyId={company.details.id} role={company.role}/>}
-      </details>
-      {admin && <details className="section-block" onToggle={event => setImportsOpen(event.currentTarget.open)}>
+      </details>}
+      {section === 'catalog' && <CompanyCatalog key={catalogKey} companyId={company.details.id} role={company.role}
+        initialResource={catalogResource} focus={catalogRecord} project={search.get('project') ?? undefined}/>}
+      {admin && section === 'dashboard' && <details className="section-block" onToggle={event => setImportsOpen(event.currentTarget.open)}>
         <summary>PowerPoint import</summary>
         {importsOpen && <CompanyImports key={company.details.id} companyId={company.details.id}/>}
       </details>}
-      <CompanyProjects key={company.details.id} companyId={company.details.id} role={company.role}/>
+      {admin && section === 'imports' && <CompanyImports key={company.details.id} companyId={company.details.id}/>}
+      {(section === 'dashboard' || section === 'projects') && <CompanyProjects key={company.details.id} companyId={company.details.id} role={company.role}/>}
+      {section === 'reports' && <CompanyReports key={company.details.id} companyId={company.details.id} role={company.role}/>}
+      {(section === 'dashboard' || section === 'team') && <>
       <section className="section-block item-card">
         <h2>Company Profile</h2>
         {admin ? <form key={company.details.id} className="item-fields" onSubmit={event => submit(event, path, 'PATCH', 'Company profile saved.')}>
@@ -144,7 +168,7 @@ export default function Company({ profileOnly = false }: { profileOnly?: boolean
           : <p>No pending invitations.</p>}
         </>}
       </section>
-
+      </>}
     </>}
   </section>;
 }
