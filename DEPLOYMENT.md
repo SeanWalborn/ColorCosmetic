@@ -20,7 +20,7 @@ psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'SELECT name, applied_at FR
 unset MIGRATION_DATABASE_URL
 ```
 
-The expected migration names are `001_initial.sql`, `002_tenant_policies.sql`, `003_accounts.sql`, `004_product_workspace.sql`, `005_pptx_import.sql`, and `006_workspace_history.sql`. See the [staging and rollout checklist](STAGING_ROLLOUT.md) before deploying the product workspace or importer. The migration runner takes a transaction-scoped lock, records checksums, and skips files that have already been applied. Run it before each release that adds migrations. Leave the demo SQL seed out of production.
+The expected migration names are `001_initial.sql`, `002_tenant_policies.sql`, `003_accounts.sql`, `004_product_workspace.sql`, `005_pptx_import.sql`, `006_workspace_history.sql`, and `007_references_documents_reports.sql`. See the [staging and rollout checklist](STAGING_ROLLOUT.md) before deploying the product workspace or importer. The migration runner takes a transaction-scoped lock, records checksums, and skips files that have already been applied. Run it before each release that adds migrations. Leave the demo SQL seed out of production.
 
 Using the migration role in an interactive `psql` session, create a separate login and grant the current API permissions. The `\password` command prompts for the password. Use a generated password and store it in the API service's Render settings.
 
@@ -38,7 +38,7 @@ Replace `color_cosmetics` with the database name you selected. Use the new login
 
 ### Workspace release
 
-Before deploying the workspace update, complete the [staging and rollout checklist](STAGING_ROLLOUT.md), including migration `006_workspace_history.sql` and the additional grants. Keep the current restricted `DATABASE_URL`. Migration 006 adds history, item details, and run and image associations. It does not reconstruct past changes. No additional environment variables are required for migration 006 or reports. Photos still use the existing private object storage settings.
+Before deploying the workspace update, complete the [staging and rollout checklist](STAGING_ROLLOUT.md), including any pending migrations through `007_references_documents_reports.sql` and the additional grants. Keep the current restricted `DATABASE_URL`. Migration 006 adds history, item details, and run and image associations. It does not reconstruct past changes. Migration 007 adds product references, manufacturing documents, and report archive support. No new environment variables are required. Photos and documents use the existing private object storage settings.
 
 ## 2. Update the existing Render Web Service
 

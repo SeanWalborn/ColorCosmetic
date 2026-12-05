@@ -4,7 +4,7 @@ import { hexToRgb, normalizeHex, rgbToHex } from '../utils/color';
 import CompanyHistory, { ComparisonTable } from './CompanyHistory';
 import { accountApi, accountUrl, type CompanyRole } from '../api/accounts';
 
-type Resource = 'items' | 'components' | 'colors' | 'selections' | 'suppliers' | 'factories' | 'formulas' | 'samples' | 'revisions' | 'images' | 'runs';
+type Resource = 'items' | 'components' | 'colors' | 'selections' | 'suppliers' | 'factories' | 'formulas' | 'samples' | 'revisions' | 'images' | 'runs' | 'references' | 'documents';
 type Entry = { id: string } & Record<string, unknown>;
 type Field = {
   key: string;
@@ -64,6 +64,18 @@ const sections: Record<Resource, { label: string; fields: Field[] }> = {
     { key: 'appearance', label: 'Appearance', optional: true, options: ['too_pink', 'too_brown', 'too_dark', 'too_light', 'too_saturated', 'matches_reference'] },
     note('notes', 'Revision notes'), sampleStatusField,
   ] },
+  references: { label: 'Product references', fields: [
+    reference('item_id', 'Product item', 'items', false, true),
+    required('source_text', 'Earlier product number or source text'),
+    reference('target_item_id', 'Confirmed earlier product', 'items', true),
+    { key: 'relationship', label: 'Relationship', options: ['reference', 'reuse_colors', 'packaging', 'supersedes'] },
+    note('notes', 'Reference notes'),
+  ] },
+  documents: { label: 'Manufacturing documents', fields: [
+    required('filename', 'Filename'), required('description', 'Document description'), note('notes', 'Document notes'),
+    reference('item_id', 'Product item', 'items', true), reference('component_id', 'Component', 'components', true),
+    reference('factory_id', 'Factory', 'factories', true), reference('run_id', 'Production run', 'runs', true),
+  ] },
   runs: { label: 'Production runs', fields: [
     reference('item_id', 'Product item', 'items', false, true), required('batch_reference', 'Batch reference'),
     { key: 'manufactured_on', label: 'Manufacturing date', kind: 'date' },
@@ -88,7 +100,7 @@ function entryLabel(entry: Entry) {
   if ('internal_code' in entry) return `${entry.internal_code} · ${entry.name}`;
   if ('version' in entry) return `${entry.code} · v${entry.version}`;
   if ('revision_number' in entry) return `Revision ${entry.revision_number} · ${String(entry.sample_date).slice(0, 10)}`;
-  return String(entry.name ?? entry.sample_number ?? entry.batch_reference ?? entry.description ?? entry.id);
+  return String(entry.name ?? entry.sample_number ?? entry.batch_reference ?? entry.source_text ?? entry.filename ?? entry.description ?? entry.id);
 }
 
 function displayValue(field: Field, value: unknown) {
@@ -129,17 +141,18 @@ function ColorValue({ name, initial }: { name: string; initial: string }) {
   </fieldset>;
 }
 
-export default function CompanyCatalog({ companyId, role, initialResource, focus, project }: {
-  companyId: string; role: CompanyRole; initialResource?: string; focus?: string; project?: string;
+export default function CompanyCatalog({ companyId, role, initialResource, focus, project, reuse }: {
+  companyId: string; role: CompanyRole; initialResource?: string; focus?: string; project?: string; reuse?: { item: string; color: string };
 }) {
   const base = `/companies/${companyId}`;
   const [resource, setResource] = useState<Resource>(resources.includes(initialResource as Resource) ? initialResource as Resource : 'items');
   const [data, setData] = useState<Partial<Record<Resource | 'projects', Entry[]>>>({});
-  const [editing, setEditing] = useState<Entry | 'new'>();
+  const [editing, setEditing] = useState<Entry | 'new' | undefined>(() => reuse && role !== 'viewer' ? 'new' : undefined);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [query, setQuery] = useState('');
+  const [referenceQuery, setReferenceQuery] = useState('');
   const [filter, setFilter] = useState('');
   const [sort, setSort] = useState('recent');
   const [compared, setCompared] = useState<string[]>([]);
@@ -192,16 +205,18 @@ export default function CompanyCatalog({ companyId, role, initialResource, focus
     setError('');
     setMessage('');
     try {
-      const result = await fetch(accountUrl(`${base}/catalog/images/${entry.id}/file`), {
+      const result = await fetch(accountUrl(`${base}/catalog/${resource}/${entry.id}/file`), {
         method: 'POST', credentials: 'include', body: file,
+        headers: resource === 'documents' ? { 'Content-Type': 'application/octet-stream' } : undefined,
       });
       if (!result.ok) {
         const failure = await result.json().catch(() => null);
         throw new Error(failure?.error ?? 'Image upload failed.');
       }
-      setData(previous => ({ ...previous, images: previous.images?.map(image =>
-        image.id === entry.id ? { ...image, has_file: true } : image) }));
-      setMessage('Image uploaded.');
+      const updated = await accountApi<Entry>(`${base}/catalog/${resource}/${entry.id}`);
+      setData(previous => ({ ...previous, [resource]: previous[resource]?.map(row =>
+        row.id === entry.id ? updated : row) }));
+      setMessage(resource === 'documents' ? 'Document uploaded.' : 'Image uploaded.');
     } catch (reason) {
       setError((reason as Error).message);
     } finally { setBusy(false); }
@@ -264,6 +279,7 @@ export default function CompanyCatalog({ companyId, role, initialResource, focus
       setError('');
       setFilter('');
       setCompared([]);
+      setReferenceQuery('');
     }}>{resources.map(key => <option key={key} value={key}>{sections[key].label}</option>)}</select></label>
     {project && resource === 'items' && <p>Project · {String(data.projects?.find(entry => entry.id === project)?.name ?? 'Unavailable')}</p>}
     {focus && <Link to={`?section=catalog&resource=${resource}`}>View all {section.label.toLowerCase()}</Link>}
@@ -280,21 +296,31 @@ export default function CompanyCatalog({ companyId, role, initialResource, focus
     {!ready && !error && <p role="status">Loading product records…</p>}
     {error && <p role="alert" className="form-error">{error}</p>}
     {message && <p role="status">{message}</p>}
+    {resource === 'references' && <p>Keep the source text and confirm the related record when a match is available.</p>}
+    {resource === 'documents' && <p>Add a document reference, then attach a matching PDF, PPTX, DOCX, or XLSX up to 20 MB.</p>}
     {resource === 'images' && <p>Add an image reference, then attach a JPEG, PNG, or WebP file up to 10 MB.</p>}
     {ready && role !== 'viewer' && <button className="secondary-button" disabled={busy} onClick={() => {
       setEditing('new'); setMessage(''); setError('');
     }}>Add record</button>}
-    {editing && <form key={current?.id ?? 'new'} className="item-card item-fields" onSubmit={save}>
+    {ready && editing && <form key={current?.id ?? 'new'} className="item-card item-fields" onSubmit={save}>
       <h3>{current ? 'Edit record' : 'New record'}</h3>
+      {resource === 'references' && <label>Find earlier product<input type="search" value={referenceQuery}
+        placeholder="Search by item number or name" onChange={event => setReferenceQuery(event.target.value)}/></label>}
       {fields.map(field => {
-        const value = displayValue(field, current?.[field.key] ?? (field.key === 'project_id' ? project : undefined));
+        const reuseValue = reuse && resource === 'selections'
+          ? field.key === 'item_id' ? reuse.item : field.key === 'library_color_id' ? reuse.color
+            : field.key === 'selection_number' ? 1 + Math.max(0, ...(data.selections ?? [])
+              .filter(selection => selection.item_id === reuse.item).map(selection => Number(selection.selection_number))) : undefined
+          : undefined;
+        const value = displayValue(field, current?.[field.key] ?? (field.key === 'project_id' ? project : reuseValue));
         if (field.key === 'target_hex') return <ColorValue key={field.key} name={field.key} initial={value}/>;
         const options = field.options?.filter(option =>
           option !== 'approved' || canApprove);
         return <label key={field.key}>{field.label}
           {field.source ? <select aria-label={field.label} name={field.key} defaultValue={value} required={!field.optional}>
             <option value="">{field.optional ? 'None' : 'Choose a record'}</option>
-            {data[field.source]?.map(entry => <option key={entry.id} value={entry.id}>{entryLabel(entry)}</option>)}
+            {data[field.source]?.filter(entry => field.key !== 'target_item_id' || entry.id === value ||
+              entryLabel(entry).toLowerCase().includes(referenceQuery.trim().toLowerCase())).map(entry => <option key={entry.id} value={entry.id}>{entryLabel(entry)}</option>)}
           </select> : options ? <select aria-label={field.label} name={field.key} defaultValue={value || (field.optional ? '' : options[0])} required={!field.optional}>
             {field.optional && <option value="">None</option>}
             {options.map(option => <option key={option}>{option}</option>)}
@@ -324,7 +350,7 @@ export default function CompanyCatalog({ companyId, role, initialResource, focus
     </section>}
     <ul className="item-card-list">{results.map(entry => <li className="item-card" key={entry.id}>
       <strong>{entryLabel(entry)}</strong>
-      {typeof entry.target_hex === 'string' && <span className="item-swatch" style={{ backgroundColor: entry.target_hex }}
+      {typeof entry.target_hex === 'string' && <span className="item-swatch workspace-color-swatch" style={{ backgroundColor: entry.target_hex }}
         aria-label={`Approximate swatch ${entry.target_hex}`}/>}
       {(resource === 'samples' || resource === 'revisions') && <label><input type="checkbox" checked={compared.includes(entry.id)}
         onChange={event => setCompared(previous => event.target.checked ? [...previous, entry.id].slice(-4) : previous.filter(id => id !== entry.id))}/> Compare {entryLabel(entry)}</label>}
@@ -338,6 +364,28 @@ export default function CompanyCatalog({ companyId, role, initialResource, focus
             event.currentTarget.value = '';
             if (file) void upload(entry, file);
           }}/></label>)}
+      {resource === 'documents' && (entry.has_file
+        ? <div className="heading-actions">
+          {entry.mime_type === 'application/pdf' && <a className="text-link" target="_blank" rel="noreferrer"
+            href={accountUrl(`${base}/catalog/documents/${entry.id}/file?view=1`)}>View PDF</a>}
+          <a className="text-link" href={accountUrl(`${base}/catalog/documents/${entry.id}/file`)}>Download document</a>
+        </div>
+        : role !== 'viewer' && <label>Attach document<input type="file" accept=".pdf,.pptx,.docx,.xlsx" disabled={busy}
+          onChange={event => {
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = '';
+            if (file) void upload(entry, file);
+          }}/></label>)}
+      {resource === 'references' && !entry.target_item_id && <p>Unresolved reference</p>}
+      {resource === 'references' && !!entry.target_item_id && <details>
+        <summary>Colors on the earlier product</summary>
+        <ul>{data.selections?.filter(selection => selection.item_id === entry.target_item_id).map(selection => <li key={selection.id}>
+          <Link to={`?section=catalog&resource=colors&record=${selection.library_color_id}`}>{entryLabel(selection)}</Link>
+          {role !== 'viewer' && <> · <Link to={`?section=catalog&resource=selections&reuseItem=${entry.item_id}&reuseColor=${selection.library_color_id}`}>Reuse color on this product</Link></>}
+        </li>)}</ul>
+        {!data.selections?.some(selection => selection.item_id === entry.target_item_id) && <p>The earlier product has no shade selections.</p>}
+      </details>}
+
       <details><summary>View details</summary><dl className="item-fields">
         {section.fields.filter(field => entry[field.key] !== null && entry[field.key] !== '').map(field =>
           <div key={field.key}><dt>{field.label}</dt><dd>{
@@ -349,11 +397,18 @@ export default function CompanyCatalog({ companyId, role, initialResource, focus
           }</dd></div>)}
       </dl></details>
       {resource === 'items' && <details><summary>Components and shades</summary>
-        <ul>{(['components', 'selections', 'runs'] as const).flatMap(type =>
+        <ul>{(['components', 'selections', 'runs', 'references', 'documents'] as const).flatMap(type =>
           data[type]?.filter(linked => linked.item_id === entry.id).map(linked => <li key={linked.id}>
             <Link to={`?section=catalog&resource=${type}&record=${linked.id}`}>{entryLabel(linked)}</Link>
           </li>) ?? [])}</ul>
       </details>}
+      {(['components', 'factories', 'runs'] as Resource[]).includes(resource) && (() => {
+        const field = resource === 'components' ? 'component_id' : resource === 'factories' ? 'factory_id' : 'run_id';
+        const documents = data.documents?.filter(document => document[field] === entry.id) ?? [];
+        return documents.length > 0 && <details><summary>Manufacturing documents</summary>
+          <ul>{documents.map(document => <li key={document.id}><Link to={`?section=catalog&resource=documents&record=${document.id}`}>
+            {entryLabel(document)}</Link></li>)}</ul></details>;
+      })()}
       {resource === 'samples' && <details><summary>Sample revisions</summary>
         <ul>{sampleRevisions(entry.id).map(revision => <li key={revision.id}>
           <Link to={`?section=catalog&resource=revisions&record=${revision.id}`}>{entryLabel(revision)}</Link> · {String(revision.status)}

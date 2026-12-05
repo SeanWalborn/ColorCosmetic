@@ -1,6 +1,6 @@
 # Company product development and PowerPoint review
 
-Test these features with a disposable PostgreSQL 17 database and a private development bucket. This release adds migrations `004_product_workspace.sql`, `005_pptx_import.sql`, and `006_workspace_history.sql`. It does not apply them on startup.
+Test these features with a disposable PostgreSQL 17 database and a private development bucket. This release adds migrations `004_product_workspace.sql`, `005_pptx_import.sql`, `006_workspace_history.sql`, and `007_references_documents_reports.sql`. It does not apply them on startup.
 
 ## Local setup
 
@@ -19,9 +19,9 @@ Before running the migration command, set `MIGRATION_DATABASE_URL` to the dispos
 GRANT SELECT, INSERT, UPDATE ON
   product_items, item_components, library_colors, item_color_selections,
   suppliers, factories, formulas, factory_samples, sample_revisions, image_metadata,
-  import_jobs, import_candidates, production_runs
+  import_jobs, import_candidates, production_runs, product_references, manufacturing_documents
 TO color_api;
-GRANT SELECT, INSERT ON import_slides, import_media, workspace_history TO color_api;
+GRANT SELECT, INSERT ON import_slides, import_media, workspace_history, reports TO color_api;
 GRANT DELETE ON projects, product_items, library_colors, image_metadata TO color_api;
 ```
 
@@ -53,3 +53,9 @@ PPTX_TEST_FILE=/tmp/color-cosmetics-synthetic.pptx npm run test:import
 ### Dashboard and reports
 
 In the signed-in company, the navigation opens real projects, colors, formulations, samples, revisions, production runs, photos, and reports. Use **Change history** on a record for before/after changes since migration 006. Select **Compare** on up to four samples or revisions. Under **Reports**, choose a project, product specification, or color library view, select sections, and generate the report. Administrators and managers can use the application’s **Print / Save PDF** action. See the [parity matrix](WORKSPACE_PARITY.md) for the remaining workflow differences.
+
+### References, documents, and report snapshots
+
+- In **Product references**, select the new item, enter the earlier number or source text, and choose a relationship. Leave **Confirmed earlier product** blank to retain an unresolved reference. Search by number or product name to confirm it later. Open **Colors on the earlier product** and choose **Reuse color on this product** to prefill a shade tied to the existing library color.
+- In **Documents**, create a reference linked to an item, component, factory, or run and enter the intended filename. Upload the matching PDF, PPTX, DOCX, or XLSX (20 MB maximum). Downloads require company membership. PDFs have a separate view link. Office files are downloaded to open in an appropriate application. File signatures and bounded Office package structure are validated. Treat incoming documents as untrusted and retain your organization's file-scanning procedures.
+- In **Reports**, an administrator or manager can select sections and choose **Generate and save snapshot**. Edit a source record, then open the saved report and confirm the previous content remains. Download HTML or open the saved report and print to PDF. Archived photo links require an authorized session. Keep object keys referenced by archive snapshots when reconciling storage.

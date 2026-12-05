@@ -117,6 +117,86 @@ try {
   await a.locator('body[data-print-requested="yes"]').waitFor();
   const pdf = await a.pdf({ printBackground: true });
   assert.equal(pdf.subarray(0, 4).toString(), '%PDF');
+  await a.getByRole('button', { name: 'Generate and save snapshot' }).click();
+  await a.getByText('Report snapshot saved.', { exact: true }).waitFor();
+
+  const fixture = await a.evaluate(async root => {
+    const response = await fetch(root + '/catalog/items');
+    const [item] = await response.json();
+    const previous = await fetch(root + '/catalog/items', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+        project_id: item.project_id, item_number: '25882', name: 'Prior lip collection', category: 'Lipstick',
+      }),
+    });
+    if (!previous.ok) throw new Error('Could not create earlier product fixture.');
+    const earlier = (await previous.json()).id;
+    const [libraryColor] = await (await fetch(root + '/catalog/colors')).json();
+    const olderShade = await fetch(root + '/catalog/selections', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+        item_id: earlier, library_color_id: libraryColor.id, name: 'Earlier berry shade', selection_number: 1,
+      }),
+    });
+    if (!olderShade.ok) throw new Error('Could not create earlier shade fixture.');
+    const updated = await fetch(root + '/catalog/items/' + item.id, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Current lipstick' }),
+    });
+    if (!updated.ok) throw new Error('Could not edit the current product fixture.');
+    return { current: item.id, earlier, color: libraryColor.id };
+  }, workspacePath);
+  await a.reload();
+  await a.getByRole('button', { name: 'Open snapshot' }).click();
+  const savedReport = a.getByRole('article', { name: 'Company report' });
+  await savedReport.getByText('Satin Lipstick Updated', { exact: true }).waitFor();
+  assert.equal(await savedReport.getByText('Current lipstick', { exact: true }).count(), 0);
+  const reportDownload = a.waitForEvent('download');
+  await a.getByRole('link', { name: 'Download report' }).click();
+  assert.match((await reportDownload).suggestedFilename(), /\.html$/);
+
+  await nav.getByRole('link', { name: 'Product references' }).click();
+  await a.getByRole('button', { name: 'Add record' }).click();
+  await a.getByLabel('Product item', { exact: true }).selectOption(fixture.current);
+  await a.getByLabel('Earlier product number or source text').fill('25882');
+  await a.getByLabel('Relationship', { exact: true }).selectOption('reuse_colors');
+  await a.getByRole('button', { name: 'Save record' }).click();
+  await a.getByText('Unresolved reference', { exact: true }).waitFor();
+  await a.getByRole('button', { name: 'Edit record' }).click();
+  await a.getByLabel('Find earlier product').fill('25882');
+  await a.getByLabel('Confirmed earlier product').selectOption(fixture.earlier);
+  await a.getByRole('button', { name: 'Save record' }).click();
+  await a.getByText('Unresolved reference', { exact: true }).waitFor({ state: 'hidden' });
+  await a.getByText('Colors on the earlier product', { exact: true }).click();
+  await a.getByRole('link', { name: 'Reuse color on this product' }).click();
+  assert.equal(await a.getByLabel('Library color', { exact: true }).inputValue(), fixture.color);
+  assert.equal(await a.getByLabel('Product item', { exact: true }).inputValue(), fixture.current);
+  await a.getByLabel('Shade name').fill('Reused berry shade');
+  await a.getByRole('button', { name: 'Save record' }).click();
+  await a.locator('strong').getByText('Reused berry shade', { exact: true }).waitFor();
+  await nav.getByRole('link', { name: 'Product references' }).click();
+  await a.getByText('View details', { exact: true }).click();
+  await a.getByRole('link', { name: '25882 · Prior lip collection' }).click();
+  await a.getByText('25882 · Prior lip collection', { exact: true }).waitFor();
+
+  await nav.getByRole('link', { name: 'Documents' }).click();
+  await a.getByRole('button', { name: 'Add record' }).click();
+  await a.getByLabel('Filename').fill('spec.pdf');
+  await a.getByLabel('Document description').fill('Production reference');
+  await a.getByLabel('Product item', { exact: true }).selectOption(fixture.current);
+  await a.getByRole('button', { name: 'Save record' }).click();
+  await a.getByLabel('Attach document').setInputFiles({ name: 'spec.pdf', mimeType: 'application/pdf', buffer: pdf });
+  await a.getByText('Document uploaded.', { exact: true }).waitFor();
+  const documentHref = await a.getByRole('link', { name: 'Download document' }).getAttribute('href');
+  const documentResponse = await a.evaluate(async href => {
+    const response = await fetch(href);
+    return { status: response.status, signature: (await response.text()).slice(0, 4) };
+  }, documentHref);
+  assert.deepEqual(documentResponse, { status: 200, signature: '%PDF' });
+  assert.equal(await b.evaluate(async href => (await fetch(href)).status, documentHref), 404);
+  await a.setViewportSize({ width: 390, height: 844 });
+  await a.getByRole('button', { name: 'Open navigation' }).click();
+  await nav.getByRole('link', { name: 'Dashboard' }).click();
+  await a.getByRole('heading', { name: 'Workspace overview' }).waitFor();
+  await a.setViewportSize({ width: 1280, height: 800 });
+  console.log('PASS product references, private documents, immutable report archive download, and mobile navigation');
   console.log('PASS company RGB colors, search, factory comparisons, persistent production runs, and PDF reports');
   await b.goto(pathA);
   await b.getByRole('alert').getByText('Company not found.').waitFor();

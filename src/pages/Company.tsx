@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { LayoutDashboard, Layers3, Palette, FlaskConical, GitCompareArrows, FileText, Users, Image, Boxes, Factory, Link2, FolderOpen, Upload } from 'lucide-react';
+import WorkspaceFrame from '../layouts/WorkspaceFrame';
 import CompanyOverview from '../components/CompanyOverview';
 import CompanyReports from '../components/CompanyReports';
 import CompanyImports from '../components/CompanyImports';
@@ -21,7 +23,9 @@ export default function Company({ profileOnly = false }: { profileOnly?: boolean
   const section = search.get('section') ?? 'dashboard';
   const catalogResource = search.get('resource') ?? undefined;
   const catalogRecord = search.get('record') ?? undefined;
-  const catalogKey = `${companyId}:${catalogResource}:${catalogRecord}`;
+  const reuseItem = search.get('reuseItem');
+  const reuseColor = search.get('reuseColor');
+  const catalogKey = `${companyId}:${catalogResource}:${catalogRecord}:${reuseItem}:${reuseColor}`;
   const [profile, setProfile] = useState<Profile>();
   const [company, setCompany] = useState<CompanyData>();
   const [error, setError] = useState('');
@@ -77,7 +81,7 @@ export default function Company({ profileOnly = false }: { profileOnly?: boolean
   const [importsOpen, setImportsOpen] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(false);
   const admin = company?.role === 'administrator';
-  return <section className="section-block company-page">
+  const workspace = <section className="section-block company-page">
     <div className="section-heading">
       <h1>{profileOnly ? 'Your Account' : company?.details.name ?? 'Company Workspace'}</h1>
       {profile && <button className="secondary-button" disabled={busy} onClick={() => void update(async () => {
@@ -98,24 +102,14 @@ export default function Company({ profileOnly = false }: { profileOnly?: boolean
       <button className="primary-button" disabled={busy}>Save Profile</button>
     </form>}
     {company && <>
-      <nav className="heading-actions company-navigation" aria-label="Company workspace navigation">
-        {[
-          ['dashboard', 'Dashboard'], ['projects', 'Projects'], ['catalog&resource=items', 'Product items'],
-          ['catalog&resource=colors', 'Color Library'], ['catalog&resource=samples', 'Factory samples'],
-          ['catalog&resource=formulas', 'Formulations'], ['catalog&resource=revisions', 'Revisions'],
-          ['catalog&resource=runs', 'Production runs'], ['catalog&resource=images', 'Photos'],
-          ['reports', 'Reports'], ['team', 'Team'], ...(admin ? [['imports', 'PowerPoint imports']] : []),
-        ].map(([key, label]) => <Link className="secondary-button" key={key}
-          aria-current={key === (catalogResource && section === 'catalog' ? `catalog&resource=${catalogResource}` : section) ? 'page' : undefined}
-          to={`?section=${key}`}>{label}</Link>)}
-      </nav>
       {section === 'dashboard' && <CompanyOverview key={company.details.id} companyId={company.details.id}/>}
       {section === 'dashboard' && <details className="section-block" onToggle={event => setCatalogOpen(event.currentTarget.open)}>
         <summary>Product and color workspace</summary>
         {catalogOpen && <CompanyCatalog key={company.details.id} companyId={company.details.id} role={company.role}/>}
       </details>}
       {section === 'catalog' && <CompanyCatalog key={catalogKey} companyId={company.details.id} role={company.role}
-        initialResource={catalogResource} focus={catalogRecord} project={search.get('project') ?? undefined}/>}
+        initialResource={catalogResource} focus={catalogRecord} project={search.get('project') ?? undefined}
+        reuse={catalogResource === 'selections' && reuseItem && reuseColor ? { item: reuseItem, color: reuseColor } : undefined}/>}
       {admin && section === 'dashboard' && <details className="section-block" onToggle={event => setImportsOpen(event.currentTarget.open)}>
         <summary>PowerPoint import</summary>
         {importsOpen && <CompanyImports key={company.details.id} companyId={company.details.id}/>}
@@ -171,4 +165,28 @@ export default function Company({ profileOnly = false }: { profileOnly?: boolean
       </>}
     </>}
   </section>;
+
+  if (!company || !profile) return workspace;
+  const home = `/company/${company.details.id}`;
+  const selected = section === 'catalog' && catalogResource ? `catalog&resource=${catalogResource}` : section;
+  const navigation = [
+    { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { key: 'projects', label: 'Projects', icon: Layers3 },
+    { key: 'catalog&resource=items', label: 'Product items', icon: Boxes },
+    { key: 'catalog&resource=colors', label: 'Color Library', icon: Palette },
+    { key: 'catalog&resource=samples', label: 'Factory samples', icon: Factory },
+    { key: 'catalog&resource=formulas', label: 'Formulations', icon: FlaskConical },
+    { key: 'catalog&resource=revisions', label: 'Revisions', icon: GitCompareArrows },
+    { key: 'catalog&resource=runs', label: 'Production runs', icon: Boxes },
+    { key: 'catalog&resource=images', label: 'Photos', icon: Image },
+    { key: 'catalog&resource=references', label: 'Product references', icon: Link2 },
+    { key: 'catalog&resource=documents', label: 'Documents', icon: FolderOpen },
+    { key: 'reports', label: 'Reports', icon: FileText },
+    { key: 'team', label: 'Team', icon: Users },
+    ...(admin ? [{ key: 'imports', label: 'PowerPoint imports', icon: Upload }] : []),
+  ];
+  return <WorkspaceFrame navigationLabel="Company workspace navigation" home={home} title={navigation.find(entry => entry.key === selected)?.label ?? 'Product development'}
+    footer={company.details.name} profile={{ path: '/account/profile', name: `${profile.user.first_name} ${profile.user.last_name}`, role: company.role }}
+    links={navigation.map(({ key, label, icon }) => ({ path: key === 'dashboard' ? home : `${home}?section=${key}`,
+      label, icon, active: selected === key }))}>{workspace}</WorkspaceFrame>;
 }

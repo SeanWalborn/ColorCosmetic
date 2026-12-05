@@ -114,3 +114,6 @@ dl.item-fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px)
   body:has(.company-print-report) footer,
   body:has(.company-print-report) .company-page > :not(:has(.company-print-report)) { display: none !important; }
 }
+.workspace-color-swatch { display: block; width: 100%; min-height: 76px; }
+.sidebar { overflow-y: auto; overscroll-behavior: contain; }
+.sidebar nav > a { flex-shrink: 0; }
