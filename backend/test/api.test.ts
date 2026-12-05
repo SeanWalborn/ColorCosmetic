@@ -37,8 +37,9 @@ test('CORS allows the local frontend and rejects unknown origins', async () => {
 });
 
 test('missing endpoints and invalid JSON receive structured errors', async () => {
-  const missing = await fetch(base + '/api/projects');
+  const missing = await fetch(base + '/api/projects', { headers: { Accept: 'text/html' } });
   assert.equal(missing.status, 404);
+  assert.match(missing.headers.get('content-type') ?? '', /^application\/json/);
   const invalid = await fetch(base + '/api/projects', {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: '{',
   });

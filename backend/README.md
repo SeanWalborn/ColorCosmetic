@@ -1,6 +1,6 @@
 # Color Cosmetics API
 
-The existing React application and the Express API live in one repository. Node.js 22 or later is required. Render can build the frontend from the repository root and the API from `backend/`. GitHub Pages continues to use the root Vite build and the existing GitHub Actions workflow.
+The existing React application and the Express API live in one repository. Node.js 22 or later is required. The Render Web Service builds both applications from the repository root. GitHub Pages continues to use the root Vite build and the existing GitHub Actions workflow.
 
 ## Local development
 
@@ -51,13 +51,7 @@ Do not grant access to the other customer tables until their APIs enforce author
 
 ## Render setup
 
-1. Provision Render PostgreSQL in the API service's region. Use the database owner connection for the explicit migration step. Configure verified TLS for external connections. Create a separate runtime login and apply the grants above.
-2. Import the Blueprint from GitHub. Select service plans appropriate for your project. The Static Site publishes `dist` with Vite base `/` and a fallback to `index.html`. The existing hash routes support direct links and refreshes. The Web Service builds from `backend/`, uses Render's `PORT`, and probes `/api/health`.
-3. For production cookie sessions, use HTTPS custom subdomains on the same registrable domain, for example `app.example.com` and `api.example.com`. Set `VITE_API_BASE_URL` to the public API origin, `FRONTEND_ORIGINS` to the exact frontend origin, and `ACCOUNT_FRONTEND_URL` to the complete frontend application URL. Configure the proxy hop count for the verified service topology. Never put private values in `VITE_*`.
-4. Set the API's restricted PostgreSQL URL, SMTP URL, and sender in Render's secret settings. Verify the provider supports delivery from the service. Exercise registration, email, session cookies, private projects, and health through the actual Render URLs before changing GitHub Pages.
-5. Production images and company/profile uploads require a private object store and authorized server endpoints. Provision a private bucket and configure short-lived authorized object access only after those endpoints are implemented. Demo images remain in IndexedDB.
-
-The Blueprint describes the web services. PostgreSQL roles, migration credentials, service domains, and SMTP are configured manually. No Render deployment is performed by this repository.
+Follow the [Render deployment guide](../DEPLOYMENT.md) to serve the frontend and API from the existing Web Service. The current Static Site remains available as a backup.
 
 ### Release boundaries
 
