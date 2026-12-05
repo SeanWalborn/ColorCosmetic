@@ -153,6 +153,9 @@ test('a delivered invitation is single-use, grants the correct role, and cannot 
   assert.equal((await request('/invitations/accept', { method: 'POST', body })).status, 400);
   const profile = await (await request('/me', { cookie: employee })).json();
   employeeId = profile.user.id;
+  assert.equal((await request(`/companies/${companyA}/projects`, { method: 'POST', cookie: employee, body: {
+    name: 'Unapproved project', category: 'Lipstick', description: 'Permission test', status: 'approved',
+  } })).status, 403);
   assert.deepEqual(profile.memberships, [{ id: companyA, name: `Company A ${run}`, role: 'developer' }]);
   assert.equal((await request(`/companies/${companyB}`, { cookie: employee })).status, 404);
   assert.equal((await request(`/companies/${companyA}/invitations`, { method: 'POST', cookie: employee,
@@ -202,6 +205,7 @@ test('project endpoints enforce both membership and project roles', async () => 
   const rejoined = await request('/invitations/accept', { method: 'POST', cookie: employee, body: { token: key } });
   assert.equal(rejoined.status, 200);
   const viewer = cookieFrom(rejoined);
+  assert.equal((await request(`/companies/${companyA}/workspace-report?scope=colors&export=1`, { cookie: viewer })).status, 403);
   assert.equal((await request(`/companies/${companyA}/imports`, { cookie: viewer })).status, 403);
   assert.equal((await request(`/companies/${companyA}/catalog/colors`, { cookie: viewer })).status, 200);
   assert.equal((await request(`/companies/${companyA}/catalog/colors`, { method: 'POST', cookie: viewer, body: { name: 'Viewer write', internal_code: 'VIEWER' } })).status, 403);
@@ -246,9 +250,40 @@ test('the catalog persists the complete item-to-revision chain and rejects dupli
   const edited = await request(`${root}/items/${item.id}`, { method: 'PATCH', cookie: adminB, body: { name: 'Reviewed duo' } });
   assert.equal(edited.status, 200);
   assert.equal((await edited.json()).packaging, 'Dual case');
+  const batch = await add('runs', {
+    item_id: item.id, batch_reference: 'RUN-001', manufactured_on: '2026-11-05', status: 'completed',
+    library_color_id: color.id, factory_id: factory.id, formula_id: formula.id, sample_revision_id: revision.id,
+  });
+  assert.equal(batch.sample_revision_id, revision.id);
+  assert.equal((await request(root + '/runs', { method: 'POST', cookie: adminB, body: {
+    item_id: item.id, batch_reference: 'RUN-001', manufactured_on: '2026-11-05',
+  } })).status, 409);
+  const baseB = `/companies/${companyB}`;
+  const history = await (await request(`${baseB}/history/items/${item.id}`, { cookie: adminB })).json();
+  assert.deepEqual(history.map(change => change.action), ['UPDATE', 'INSERT']);
+  assert.equal(history[0].previous.name, 'Lip duo');
+  assert.equal(history[0].current.name, 'Reviewed duo');
+  const overview = await (await request(baseB + '/workspace', { cookie: adminB })).json();
+  assert.equal(overview.counts.production_runs, 1);
+  assert(overview.activity.some(event => event.record_id === batch.id));
+  const report = await request(`${baseB}/workspace-report?scope=project&record=${project}&export=1`, { cookie: adminB });
+  assert.equal(report.status, 200);
+  const snapshot = await report.json();
+  assert.equal(snapshot.items[0].name, 'Reviewed duo');
+  assert.equal(snapshot.shades.length, 2);
+  assert.equal(snapshot.colors.length, 1);
+  assert.equal(snapshot.revisions.find(entry => entry.id === revision.id).status, 'approved');
+  assert.equal((await request(`${baseB}/workspace/items/${item.id}`, { method: 'DELETE', cookie: adminB })).status, 409);
+  const temporary = await add('colors', { name: 'Temporary swatch', internal_code: 'TEMP' });
+  assert.equal((await request(`${baseB}/workspace/colors/${temporary.id}`, { method: 'DELETE', cookie: adminB })).status, 204);
+  assert.equal((await request(`${root}/colors/${temporary.id}`, { cookie: adminB })).status, 404);
+
 
   const otherCompany = await register(`Catalog outsider ${run}`, `outsider-${run}@example.test`);
   const otherRoot = `/companies/${otherCompany.id}/catalog`;
+  assert.equal((await request(`${baseB}/workspace-report?scope=item&record=${item.id}`, { cookie: otherCompany.cookie })).status, 404);
+  assert.equal((await request(`/companies/${otherCompany.id}/workspace-report?scope=item&record=${item.id}`, { cookie: otherCompany.cookie })).status, 404);
+  assert.equal((await request(`${baseB}/history/items/${item.id}`, { cookie: otherCompany.cookie })).status, 404);
   assert.equal((await request(`${root}/items`, { cookie: otherCompany.cookie })).status, 404);
   assert.equal((await request(`${otherRoot}/items/${item.id}`, { cookie: otherCompany.cookie })).status, 404);
   assert.deepEqual(await (await request(`${otherRoot}/items`, { cookie: otherCompany.cookie })).json(), []);

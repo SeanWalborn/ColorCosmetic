@@ -15,12 +15,14 @@ const documentation = { description: notes.default(''), packaging: notes.default
 export const catalog = {
   items: { table: 'product_items', input: z.object({
     project_id: id, item_number: name, name, category: name, status: itemStatus.default('development'), ...documentation,
+    quantity: z.number().int().min(0).max(2147483647).nullable().default(null),
+    vessel_details: notes.default(''), reference_notes: notes.default(''),
   }).strict(), fixed: [] },
   components: { table: 'item_components', input: z.object({
     item_id: id, name, ...documentation,
   }).strict(), fixed: ['item_id'] },
   colors: { table: 'library_colors', input: z.object({
-    internal_code: name, name, pantone: name.nullable().default(null), target_hex: hex.default(null),
+    internal_code: name, name, pantone: name.nullable().default(null), target_hex: hex.default(null), category: notes.default(''),
   }).strict(), fixed: [] },
   selections: { table: 'item_color_selections', input: z.object({
     item_id: id, name, selection_number: z.number().int().positive().max(9999), library_color_id: id,
@@ -42,8 +44,14 @@ export const catalog = {
     appearance: z.enum(['too_pink', 'too_brown', 'too_dark', 'too_light', 'too_saturated', 'matches_reference']).nullable().default(null),
     notes: notes.default(''), status: sampleStatus.default('submitted'),
   }).strict(), fixed: ['sample_id'] },
+  runs: { table: 'production_runs', input: z.object({
+    item_id: id, batch_reference: name, manufactured_on: z.iso.date(), notes: notes.default(''),
+    status: z.enum(['planned', 'scheduled', 'in_production', 'completed', 'cancelled']).default('planned'),
+    factory_id: optionalId.default(null), library_color_id: optionalId.default(null),
+    formula_id: optionalId.default(null), sample_revision_id: optionalId.default(null),
+  }).strict(), fixed: ['item_id'] },
   images: { table: 'image_metadata', input: z.object({
-    description: name, notes: notes.default(''), item_id: optionalId.default(null), component_id: optionalId.default(null),
+    description: name, notes: notes.default(''), production_run_id: optionalId.default(null), factory_sample_id: optionalId.default(null), item_id: optionalId.default(null), component_id: optionalId.default(null),
     library_color_id: optionalId.default(null), selection_id: optionalId.default(null), sample_revision_id: optionalId.default(null),
     supplier_id: optionalId.default(null), factory_id: optionalId.default(null),
   }).strict(), fixed: [] },
@@ -55,7 +63,7 @@ export const catalogResource = z.enum(Object.keys(catalog) as [CatalogResource, 
 export async function readCatalog(client: PoolClient, company: string, resource: CatalogResource, record?: string) {
   const { table } = catalog[resource];
   const projection = resource === 'images'
-    ? 'id, description, notes, item_id, component_id, library_color_id, selection_id, sample_revision_id, supplier_id, factory_id, (object_key IS NOT NULL) AS has_file'
+    ? 'id, description, notes, item_id, component_id, library_color_id, selection_id, sample_revision_id, supplier_id, factory_id, production_run_id, factory_sample_id, (object_key IS NOT NULL) AS has_file'
     : '*';
   const { rows } = record
     ? await client.query(`SELECT ${projection} FROM ${table} WHERE company_id = $1 AND id = $2`, [company, record])
@@ -79,16 +87,33 @@ export async function saveCatalog(client: PoolClient, company: string, actor: st
     }
   }
 
-  if (resource === 'selections' || resource === 'revisions') {
+  if (resource === 'items' || resource === 'selections' || resource === 'revisions') {
     if ((changes.status === 'approved' || current?.status === 'approved') &&
         role !== 'administrator' && role !== 'manager') {
       throw new HttpError(403, 'Only managers and administrators can change approved records.');
     }
   }
   if (resource === 'formulas' && record) {
-    const references = await client.query('SELECT 1 FROM sample_revisions WHERE company_id=$1 AND formula_id=$2 LIMIT 1',
+    const references = await client.query(
+      `SELECT 1 FROM sample_revisions WHERE company_id=$1 AND formula_id=$2
+       UNION ALL SELECT 1 FROM item_color_selections WHERE company_id=$1 AND formula_id=$2
+       UNION ALL SELECT 1 FROM production_runs WHERE company_id=$1 AND formula_id=$2 LIMIT 1`,
       [company, record]);
-    if (references.rowCount) throw new HttpError(409, 'Create a new formula version to keep existing sample revisions intact.');
+    if (references.rowCount) throw new HttpError(409, 'Create a new formula version to keep existing product and sample references intact.');
+  }
+  if (resource === 'runs' && (changes.sample_revision_id ?? current?.sample_revision_id)) {
+    const combined = { ...current, ...changes };
+    if (combined.sample_revision_id) {
+      const { rows: [revision] } = await client.query(
+        `SELECT r.formula_id,s.factory_id,s.library_color_id,c.item_id
+         FROM sample_revisions r JOIN factory_samples s ON s.company_id=r.company_id AND s.id=r.sample_id
+         LEFT JOIN item_color_selections c ON c.company_id=s.company_id AND c.id=s.selection_id
+         WHERE r.company_id=$1 AND r.id=$2`, [company, combined.sample_revision_id]);
+      if (!revision || (revision.item_id && revision.item_id !== combined.item_id) ||
+          ['formula_id', 'factory_id', 'library_color_id'].some(key => combined[key] && combined[key] !== revision[key])) {
+        throw new HttpError(400, 'The selected revision does not match this run’s item, formula, factory, or color.');
+      }
+    }
   }
   if (resource === 'revisions') {
     if (!record) {
@@ -99,8 +124,8 @@ export async function saveCatalog(client: PoolClient, company: string, actor: st
         [company, changes.sample_id]);
       changes.revision_number = next.rows[0].number;
       changes.created_by = actor;
-    } else if (current.status === 'approved' && Object.keys(changes).some(key => key !== 'status' && key !== 'sample_id')) {
-      throw new HttpError(409, 'Create another revision to change an approved sample.');
+    } else if (Object.keys(changes).some(key => key !== 'status' && key !== 'sample_id')) {
+      throw new HttpError(409, 'Create another revision to change the sample details.');
     }
     changes.updated_by = actor;
     if (changes.status === 'approved' && current?.status !== 'approved') {

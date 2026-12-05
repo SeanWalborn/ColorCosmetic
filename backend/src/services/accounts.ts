@@ -73,6 +73,6 @@ export async function companyAccess(client: PoolClient, company: string, user: s
   );
   if (!rows[0]) throw new HttpError(404, 'Company not found.');
   if (role && rows[0].role !== role) throw new HttpError(403, 'Your company role cannot perform this action.');
-  await client.query("SELECT set_config('app.company_id', $1, true)", [company]);
+  await client.query("SELECT set_config('app.company_id', $1, true), set_config('app.actor_id', $2, true)", [company, user]);
   return rows[0].role;
 }

@@ -1,3 +1,5 @@
+import { companyReport } from '../controllers/reports.js';
+import { removeWorkspaceRecord, workspaceHistory, workspaceOverview } from '../controllers/workspace.js';
 import { importsRouter } from '../controllers/imports.js';
 import { raw } from 'express';
 import { companyImageFile } from '../controllers/catalogImages.js';
@@ -253,3 +255,8 @@ accountsRouter.post('/companies/:company/catalog/images/:image/file',
   raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: '10mb' }), companyImageFile);
 
 accountsRouter.use('/companies/:company/imports', importsRouter);
+
+accountsRouter.get('/companies/:company/workspace', workspaceOverview);
+accountsRouter.get('/companies/:company/history/:resource/:record', workspaceHistory);
+accountsRouter.delete('/companies/:company/workspace/:resource/:record', removeWorkspaceRecord);
+accountsRouter.get('/companies/:company/workspace-report', companyReport);

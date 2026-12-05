@@ -215,7 +215,10 @@ export async function commitImport(company: string, actor: string, id: string) {
       if (review.decision === 'update' && (components.length || shades.length)) {
         throw new HttpError(400, 'Updates change item fields only. Edit existing components and shades in the company workspace.');
       }
-      const product = await saveCatalog(client, company, actor, 'administrator', 'items', { ...item, project_id: job.project_id }, existing.rows[0]?.id);
+      const { quantity, vessel_details, reference_notes, ...reviewedItem } = item;
+      const product = await saveCatalog(client, company, actor, 'administrator', 'items', {
+        ...(review.decision === 'update' ? reviewedItem : item), project_id: job.project_id,
+      }, existing.rows[0]?.id);
       const componentIds: string[] = [];
       for (const component of components) componentIds.push((await saveCatalog(client, company, actor, 'administrator', 'components',
         { ...component, item_id: product.id })).id);
