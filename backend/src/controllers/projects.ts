@@ -30,6 +30,12 @@ export const saveCompanyProject: RequestHandler = async (request, response) => {
   const project = await transaction(async client => {
     const role = await companyAccess(client, company, user, undefined, true);
     if (role === 'viewer') throw new HttpError(403, 'Your company role cannot edit projects.');
+    if (role === 'developer') {
+      const existing = id ? await client.query('SELECT status FROM projects WHERE company_id=$1 AND id=$2', [company, id]) : undefined;
+      if (data.status === 'approved' || existing?.rows[0]?.status === 'approved') {
+        throw new HttpError(403, 'Only managers and administrators can change approved projects.');
+      }
+    }
     const fields = [company, data.name, data.category, data.description, data.status, user];
     const result = id ? await client.query(
       `UPDATE projects SET name=$2,category=$3,description=$4,status=$5,updated_by=$6

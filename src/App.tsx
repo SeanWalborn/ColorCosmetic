@@ -22,8 +22,8 @@ export default function App() {
   return <Routes>
     <Route index element={<Landing/>}/>
     <Route path="about/:section" element={<Landing/>}/>
+    <Route path="company/:companyId" element={<Company/>}/>
     <Route element={<Landing workspace/>}>
-      <Route path="company/:companyId" element={<Company/>}/>
       <Route path="account/profile" element={<Company profileOnly/>}/>
       <Route path="account/reset-request" element={<Account mode="reset-request"/>}/>
       <Route path="account/reset/:token" element={<Account mode="reset"/>}/>

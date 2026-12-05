@@ -2,7 +2,7 @@
 
 Repository: `SeanWalborn/ColorCosmetic`, branch `main`, checkout `/workspace/ColorCosmetic` in Codex. Render reads `render.yaml` from the repository root. The Blueprint provisions the Static Site and Web Service. Create PostgreSQL, roles, and credentials separately.
 
-The deployable application includes the public site, browser demo, and authenticated company administration and projects. Product items, formulas, sample approvals, and image uploads currently run in the demo. Demo images live in browser IndexedDB. The API has no production image upload or delivery route, so no file persistence or object-storage settings apply to this release. Keep customer files out of the demo.
+The deployable application includes the public site, browser demo, and authenticated company administration and projects. Company product management and PowerPoint imports are described in [the product workspace guide](PRODUCT_WORKSPACE.md), including private object storage and local verification. Demo data remains separate in browser storage.
 
 ## 1. Provision PostgreSQL and migrate
 
@@ -20,7 +20,7 @@ psql "$MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -c 'SELECT name, applied_at FR
 unset MIGRATION_DATABASE_URL
 ```
 
-The expected migration names are `001_initial.sql`, `002_tenant_policies.sql`, and `003_accounts.sql`. The migration runner takes a transaction-scoped lock, records checksums, and skips files that have already been applied. Run it before each release that adds migrations. Leave the demo SQL seed out of production.
+The expected migration names are `001_initial.sql`, `002_tenant_policies.sql`, `003_accounts.sql`, `004_product_workspace.sql`, `005_pptx_import.sql`, `006_workspace_history.sql`, `007_references_documents_reports.sql`, and `008_formula_context.sql`. See the [staging and rollout checklist](STAGING_ROLLOUT.md) before deploying the product workspace or importer. The migration runner takes a transaction-scoped lock, records checksums, and skips files that have already been applied. Run it before each release that adds migrations. Leave the demo SQL seed out of production.
 
 Using the migration role in an interactive `psql` session, create a separate login and grant the current API permissions. The `\password` command prompts for the password. Use a generated password and store it in the API service's Render settings.
 
@@ -35,6 +35,10 @@ GRANT SELECT, INSERT, UPDATE ON projects TO color_api;
 ```
 
 Replace `color_cosmetics` with the database name you selected. Use the new login in the Web Service's internal `DATABASE_URL`. Keep the owner URL out of the running service. Tenant RLS assumes the API role does not own the tables and cannot bypass RLS.
+
+### Workspace release
+
+Before deploying the workspace update, complete the [staging and rollout checklist](STAGING_ROLLOUT.md), including any pending migrations through `008_formula_context.sql` and the additional grants. Keep the current restricted `DATABASE_URL`. Migration 006 adds history, item details, and run and image associations. It does not reconstruct past changes. Migration 007 adds product references, manufacturing documents, and report archive support. Migration 008 adds optional company-scoped supplier and factory links on formula versions. The existing formula table grants cover these columns. No new environment variables are required. Photos and documents use the existing private object storage settings.
 
 ## 2. Update the existing Render Web Service
 
@@ -74,4 +78,4 @@ The current Static Site at `https://color-cosmetic-web.onrender.com` remains ava
 3. After verification, give users the consolidated URL. Existing users may need to sign in again. Keep the Static Site and GitHub Pages available as backups.
 4. For rollback, restore the previous Web Service release and its prior root directory (`backend`), build command (`npm ci --include=dev && npm run build`), start command (`npm start`), and frontend-origin settings. No database rollback is needed for this change.
 
-Public customer rollout still requires signup email ownership verification. The current rate limiter is process-local. A multi-instance rollout needs shared rate-limit state. Production product workflows and protected file storage require their own implementation and tenant testing.
+Public customer rollout still requires signup email ownership verification. The current rate limiter is process-local. A multi-instance rollout needs shared rate-limit state. Verify product management, imports, and the private storage settings in staging before enabling these workflows for real company data.

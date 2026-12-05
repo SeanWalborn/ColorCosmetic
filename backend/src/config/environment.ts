@@ -9,6 +9,9 @@ export const environment = z.object({
   ACCOUNT_FRONTEND_URL: z.string().url().optional(),
   SMTP_URL: z.string().url().optional(),
   MAIL_FROM: z.email().optional(),
+  OBJECT_STORAGE_BUCKET: z.string().min(1).optional(),
+  OBJECT_STORAGE_REGION: z.string().min(1).optional(),
+  OBJECT_STORAGE_ENDPOINT: z.url().optional(),
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(3).default(0),
 }).parse(process.env);
 
@@ -34,4 +37,12 @@ if (environment.ACCOUNT_FRONTEND_URL) {
       (environment.NODE_ENV === 'production' && accountUrl.protocol !== 'https:')) {
     throw new Error('ACCOUNT_FRONTEND_URL must be an allowed frontend URL without query or fragment.');
   }
+}
+
+if (environment.OBJECT_STORAGE_BUCKET && !environment.OBJECT_STORAGE_REGION) {
+  throw new Error('OBJECT_STORAGE_REGION is required for object storage.');
+}
+if (environment.NODE_ENV === 'production' && environment.OBJECT_STORAGE_ENDPOINT &&
+    new URL(environment.OBJECT_STORAGE_ENDPOINT).protocol !== 'https:') {
+  throw new Error('Production object storage requires an HTTPS endpoint.');
 }

@@ -1,3 +1,10 @@
+import { authorizeDocumentUpload, companyDocument } from '../controllers/documents.js';
+import { companyReport, companySavedReports } from '../controllers/reports.js';
+import { removeWorkspaceRecord, workspaceHistory, workspaceOverview } from '../controllers/workspace.js';
+import { importsRouter } from '../controllers/imports.js';
+import { raw } from 'express';
+import { companyImageFile } from '../controllers/catalogImages.js';
+import { companyCatalog } from '../controllers/catalog.js';
 import { getCompanyProjects, saveCompanyProject } from '../controllers/projects.js';
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
@@ -238,3 +245,28 @@ accountsRouter.patch('/companies/:company/members/:member', async (request, resp
 accountsRouter.get('/companies/:company/projects', getCompanyProjects);
 accountsRouter.post('/companies/:company/projects', saveCompanyProject);
 accountsRouter.patch('/companies/:company/projects/:project', saveCompanyProject);
+
+accountsRouter.get('/companies/:company/catalog/:resource', companyCatalog);
+accountsRouter.get('/companies/:company/catalog/:resource/:record', companyCatalog);
+accountsRouter.post('/companies/:company/catalog/:resource', companyCatalog);
+accountsRouter.patch('/companies/:company/catalog/:resource/:record', companyCatalog);
+
+accountsRouter.get('/companies/:company/catalog/images/:image/file', companyImageFile);
+accountsRouter.post('/companies/:company/catalog/images/:image/file',
+  raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: '10mb' }), companyImageFile);
+
+accountsRouter.use('/companies/:company/imports', importsRouter);
+
+accountsRouter.get('/companies/:company/workspace', workspaceOverview);
+accountsRouter.get('/companies/:company/history/:resource/:record', workspaceHistory);
+accountsRouter.delete('/companies/:company/workspace/:resource/:record', removeWorkspaceRecord);
+accountsRouter.get('/companies/:company/workspace-report', companyReport);
+accountsRouter.get('/companies/:company/catalog/documents/:document/file', companyDocument);
+accountsRouter.post('/companies/:company/catalog/documents/:document/file', authorizeDocumentUpload,
+  raw({ type: 'application/octet-stream', limit: '20mb' }), companyDocument);
+
+accountsRouter.post('/companies/:company/workspace-report', companyReport);
+accountsRouter.get('/companies/:company/saved-reports', companySavedReports);
+accountsRouter.get('/companies/:company/saved-reports/:saved', companySavedReports);
+accountsRouter.get('/companies/:company/saved-reports/:saved/:output', companySavedReports);
+accountsRouter.get('/companies/:company/saved-reports/:saved/:output/:image', companySavedReports);
