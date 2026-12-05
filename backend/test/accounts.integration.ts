@@ -233,7 +233,11 @@ test('the catalog persists the complete item-to-revision chain and rejects dupli
   const supplier = await add('suppliers', { name: 'Example supplier' });
   const factory = await add('factories', { name: 'Example factory', supplier_id: supplier.id });
   const color = await add('colors', { name: 'Berry', internal_code: 'BERRY', pantone: '202 C', target_hex: '#862633' });
-  const formula = await add('formulas', { code: 'FORM', version: '1', ingredients: [{ name: 'Castor oil', description: 'Base' }] });
+  const formula = await add('formulas', { code: 'FORM', version: '1', supplier_id: supplier.id, factory_id: factory.id,
+    ingredients: [{ name: 'Castor oil', description: 'Base', special: true }] });
+  assert.equal(formula.supplier_id, supplier.id);
+  assert.equal(formula.factory_id, factory.id);
+  assert.equal(formula.ingredients[0].special, true);
   const selection = await add('selections', { item_id: item.id, component_id: component.id, name: 'Berry shade', selection_number: 1,
     library_color_id: color.id, formula_id: formula.id, supplier_id: supplier.id, factory_id: factory.id });
   await add('selections', { item_id: item.id, name: 'Second shade', selection_number: 2, library_color_id: color.id });
@@ -271,6 +275,7 @@ test('the catalog persists the complete item-to-revision chain and rejects dupli
   const snapshot = await report.json();
   assert.equal(snapshot.items[0].name, 'Reviewed duo');
   assert.equal(snapshot.shades.length, 2);
+  assert(snapshot.shades.some(shade => shade.formula_supplier === supplier.name && shade.formula_factory === factory.name));
   assert.equal(snapshot.colors.length, 1);
   assert.equal(snapshot.revisions.find(entry => entry.id === revision.id).status, 'approved');
   assert.equal((await request(`${baseB}/workspace/items/${item.id}`, { method: 'DELETE', cookie: adminB })).status, 409);
@@ -374,9 +379,12 @@ test('an administrator can stage, review, and commit a private PowerPoint withou
   assert.deepEqual(Buffer.from(await (await request(job + '/source', { cookie: adminB })).arrayBuffer()), bytes);
   assert.deepEqual(Buffer.from(await (await request(`${job}/images/${photo}`, { cookie: adminB })).arrayBuffer()), fixtureImage);
   async function review(candidate, decision, draft = candidate.draft) {
-    const response = await request(`${job}/candidates/${candidate.id}`, { method: 'PATCH', cookie: adminB, body: { decision, draft } });
+    const response = await request(`${job}/candidates/${candidate.id}`, { method: 'PATCH', cookie: adminB, body: { decision, draft: { visual_review_confirmed: true, ...draft } } });
     assert.equal(response.status, 204);
   }
+  await review(fresh, 'create', { ...fresh.draft, visual_review_confirmed: false });
+  await review(duplicate, 'skip');
+  assert.equal((await request(job + '/commit', { method: 'POST', cookie: adminB })).status, 409);
   await review(duplicate, 'create', { ...duplicate.draft, image_ids: [photo] });
   await review(fresh, 'create');
   assert.equal((await request(job + '/commit', { method: 'POST', cookie: adminB })).status, 409);
@@ -388,13 +396,22 @@ test('an administrator can stage, review, and commit a private PowerPoint withou
     shades: [{ name: 'Plum', selection_number: 1, library_color_id: color.id, component_index: 0 }] });
   // Slide 1's photo is not attached to the slide 2 only candidate.
   assert.equal((await request(job + '/commit', { method: 'POST', cookie: adminB })).status, 400);
-  await review(fresh, 'create', { ...fresh.draft, components: [{ name: 'Gloss pan' }],
-    shades: [{ name: 'Plum', selection_number: 1, library_color_id: color.id, component_index: 0 }] });
   await review(duplicate, 'create', { ...duplicate.draft, item: { ...duplicate.draft.item, item_number: 'ROSCOSQ136' }, image_ids: [photo] });
+  const visualDecisions = [
+    { slide: 2, label: 'New gloss pan', disposition: 'selected', notes: 'Confirmed against slide', color_id: null },
+    { slide: 2, label: 'Discarded shade', disposition: 'excluded', notes: 'Reviewer confirmed exclusion', color_id: null },
+    { slide: 2, label: 'Prior plum shade', disposition: 'reused', notes: 'Confirmed master color', color_id: color.id },
+  ];
+  await review(fresh, 'create', { ...fresh.draft, visual_decisions: visualDecisions });
+  assert.equal((await request(job + '/commit', { method: 'POST', cookie: adminB })).status, 400);
+  await review(fresh, 'create', { ...fresh.draft, components: [{ name: 'Gloss pan' }], visual_decisions: visualDecisions,
+    shades: [{ name: 'Plum', selection_number: 1, library_color_id: color.id, component_index: 0 }] });
   const committed = await request(job + '/commit', { method: 'POST', cookie: adminB });
   assert.equal(committed.status, 200);
   const result = await committed.json();
   assert.equal(result.itemIds.length, 2);
+  const committedPreview = await (await request(job, { cookie: adminB })).json();
+  assert.deepEqual(committedPreview.candidates.find(candidate => candidate.id === fresh.id).draft.visual_decisions, visualDecisions);
   assert.deepEqual(await (await request(job + '/commit', { method: 'POST', cookie: adminB })).json(), result);
   const items = await (await request(root + '/catalog/items', { cookie: adminB })).json();
   const created = items.find(item => item.item_number === 'ROSCOSQ135');

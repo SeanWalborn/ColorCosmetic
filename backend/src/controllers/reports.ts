@@ -51,12 +51,14 @@ export const companyReport: RequestHandler = async (request, response) => {
     const { rows: shades } = await client.query(
       `SELECT sel.id,item.id AS item_id,item.item_number,c.id AS color_id,c.internal_code,c.name AS library_name,c.target_hex,c.pantone,
         sel.name,sel.selection_number,sel.status,sel.updated_at,f.id AS formula_id, comp.name AS component, f.code AS formula_code,f.version AS formula_version,
-        f.ingredients,f.notes AS formula_notes,s.name AS supplier,fac.name AS factory
+        f.ingredients,f.notes AS formula_notes,fsup.name AS formula_supplier,ffac.name AS formula_factory,s.name AS supplier,fac.name AS factory
        FROM item_color_selections sel
        JOIN product_items item ON item.company_id=sel.company_id AND item.id=sel.item_id
        JOIN library_colors c ON c.company_id=sel.company_id AND c.id=sel.library_color_id
        LEFT JOIN item_components comp ON comp.company_id=sel.company_id AND comp.id=sel.component_id
        LEFT JOIN formulas f ON f.company_id=sel.company_id AND f.id=sel.formula_id
+       LEFT JOIN suppliers fsup ON fsup.company_id=f.company_id AND fsup.id=f.supplier_id
+       LEFT JOIN factories ffac ON ffac.company_id=f.company_id AND ffac.id=f.factory_id
        LEFT JOIN suppliers s ON s.company_id=sel.company_id AND s.id=sel.supplier_id
        LEFT JOIN factories fac ON fac.company_id=sel.company_id AND fac.id=sel.factory_id
        WHERE sel.company_id=$1${where} ORDER BY item.item_number,sel.selection_number`, parameters);

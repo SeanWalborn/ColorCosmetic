@@ -39,10 +39,16 @@ try {
   await duplicate.getByRole('button', { name: 'Save review decision' }).click();
   await fresh.getByLabel('Import decision').selectOption('create');
   await fresh.getByLabel('Product name').fill('Reviewed fixture item');
+  await fresh.getByLabel('I reviewed the original slides and visual annotations').check();
+  await fresh.getByRole('button', { name: 'Add visual decision' }).click();
+  await fresh.getByLabel('Shade or annotation label').fill('Red X candidate');
+  await fresh.getByLabel('Visual disposition').selectOption('excluded');
   await fresh.getByRole('button', { name: 'Save review decision' }).click();
   page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', { name: 'Commit import' }).click();
   await page.getByRole('status').filter({ hasText: /^committed$/ }).waitFor();
+  await fresh.getByText('Saved visual decisions', { exact: true }).click();
+  await fresh.getByText(/Red X candidate · excluded/).waitFor();
   await page.getByText('Product and color workspace', { exact: true }).click();
   await page.getByText('ROSCOSQ135 · Reviewed fixture item', { exact: true }).waitFor();
   assert.equal(await page.getByText(/^ROSCOSQ134 ·/).filter({ visible: true }).count(), 1);

@@ -13,7 +13,7 @@ const sections = {
 const fields: Record<Exclude<keyof typeof sections, 'images'>, string[]> = {
   items: ['item_number', 'name', 'category', 'status', 'quantity', 'description', 'packaging', 'vessel_details', 'production_notes'],
   shades: ['item_number', 'name', 'component', 'library_name', 'internal_code', 'pantone', 'target_hex', 'formula_code', 'formula_version',
-    'ingredients', 'formula_notes', 'supplier', 'factory', 'status'],
+    'ingredients', 'formula_notes', 'formula_supplier', 'formula_factory', 'supplier', 'factory', 'status'],
   colors: ['internal_code', 'name', 'pantone', 'target_hex', 'category'],
   revisions: ['color', 'factory', 'sample_number', 'revision_number', 'sample_date', 'formula_code', 'formula_version',
     'approximate_hex', 'appearance', 'notes', 'author', 'status', 'approved_by', 'approved_at'],
@@ -128,7 +128,7 @@ export default function CompanyReports({ companyId, role }: { companyId: string;
           {fields[key].filter(field => row[field] != null && row[field] !== '').map(field => <div key={field}>
             <dt>{field.replaceAll('_', ' ')}</dt>
             <dd>{field === 'status' ? <StatusBadge status={String(row[field])}/>
-              : Array.isArray(row[field]) ? row[field].map((entry: { name: string; description: string }) => `${entry.name}: ${entry.description}`).join('; ')
+              : Array.isArray(row[field]) ? row[field].map((entry: { name: string; description: string; special?: boolean }) => `${entry.name}${entry.special ? ' (special)' : ''}: ${entry.description}`).join('; ')
               : <>{typeof row[field] === 'string' && /^#[a-f0-9]{6}$/i.test(String(row[field])) && <span className="item-swatch" style={{ backgroundColor: String(row[field]) }}/>}
                 {String(row[field])}</>}</dd>
           </div>)}

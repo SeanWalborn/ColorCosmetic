@@ -83,23 +83,46 @@ try {
     };
     const [item] = await get('items');
     const [color] = await get('colors');
-    const formula = await add('formulas', { code: 'FORM-1', version: '1', ingredients: [{ name: 'Castor oil', description: 'Base' }] });
-    const shade = await add('selections', { item_id: item.id, library_color_id: color.id, name: 'Berry shade', selection_number: 1, formula_id: formula.id });
-    for (const [factoryName, appearance, hex] of [['Alpha Factory', 'too_dark', '#663333'], ['Beta Factory', 'matches_reference', '#862633']]) {
-      const factory = await add('factories', { name: factoryName });
+    const supplier = await add('suppliers', { name: 'Synthetic supplier' });
+    const approvedFactory = await add('factories', { name: 'Coco', supplier_id: supplier.id });
+    const component = await add('components', { item_id: item.id, name: 'Lipstick pan', packaging: 'Refill tray' });
+    const update = await fetch(`${root}/catalog/items/${item.id}`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ packaging: 'Twin-pan compact', vessel_details: 'Refillable shell', production_notes: 'Check signed drawdown' }),
+    });
+    if (!update.ok) throw new Error('Could not save product manufacturing metadata.');
+    const formula = await add('formulas', { code: 'FORM-1', version: '1', supplier_id: supplier.id, factory_id: approvedFactory.id,
+      ingredients: [{ name: 'Synthetic conditioning oil', description: 'Special finish', special: true }] });
+    await add('formulas', { code: 'FORM-1', version: '2', supplier_id: supplier.id, factory_id: approvedFactory.id,
+      ingredients: [{ name: 'Synthetic base oil', description: 'Trial finish' }] });
+    const shade = await add('selections', { item_id: item.id, library_color_id: color.id, component_id: component.id, name: 'Berry shade', selection_number: 1, formula_id: formula.id });
+    for (const [factoryName, appearance, hex] of [['Lanxi', 'too_dark', '#663333'], ['Meko', 'too_pink', '#AD536A'], ['Coco', 'matches_reference', '#862633']]) {
+      const factory = factoryName === 'Coco' ? approvedFactory : await add('factories', { name: factoryName, supplier_id: supplier.id });
       const sample = await add('samples', { library_color_id: color.id, selection_id: shade.id, factory_id: factory.id, sample_number: factoryName + ' S1', product_type: 'Lipstick' });
       const revision = await add('revisions', { sample_id: sample.id, sample_date: '2026-11-05', formula_id: formula.id, appearance, approximate_hex: hex,
-        status: factoryName === 'Beta Factory' ? 'approved' : 'submitted' });
-      if (factoryName === 'Beta Factory') await add('runs', {
+        status: factoryName === 'Coco' ? 'approved' : 'submitted' });
+      if (factoryName === 'Lanxi') await add('revisions', {
+        sample_id: sample.id, sample_date: '2026-11-09', formula_id: formula.id, appearance: 'too_saturated', notes: 'Second drawdown',
+      });
+      if (factoryName === 'Coco') {
+        const image = await add('images', { description: 'Coco approved sample photo', sample_revision_id: revision.id });
+        const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jN1sAAAAASUVORK5CYII='), char => char.charCodeAt(0));
+        const uploaded = await fetch(`${root}/catalog/images/${image.id}/file`, {
+          method: 'POST', headers: { 'Content-Type': 'image/png' }, body: png,
+        });
+        if (!uploaded.ok) throw new Error('Could not attach the sample photograph.');
+        await add('runs', {
         item_id: item.id, factory_id: factory.id, sample_revision_id: revision.id, batch_reference: 'BATCH-22',
         manufactured_on: '2026-11-08', status: 'completed', formula_id: formula.id, library_color_id: color.id,
       });
+      }
     }
     return 'BATCH-22';
   }, workspacePath);
   await nav.getByRole('link', { name: 'Factory samples' }).click();
-  await a.getByRole('checkbox', { name: 'Compare Alpha Factory S1' }).check();
-  await a.getByRole('checkbox', { name: 'Compare Beta Factory S1' }).check();
+  await a.getByRole('checkbox', { name: 'Compare Lanxi S1' }).check();
+  await a.getByRole('checkbox', { name: 'Compare Meko S1' }).check();
+  await a.getByRole('checkbox', { name: 'Compare Coco S1' }).check();
   await a.getByRole('heading', { name: 'Factory sample comparison' }).waitFor();
   await a.getByRole('cell', { name: 'approved', exact: true }).waitFor();
   await nav.getByRole('link', { name: 'Production runs' }).click();
@@ -111,7 +134,7 @@ try {
   await a.getByRole('button', { name: 'Generate company report' }).click();
   const report = a.getByRole('article', { name: 'Company report' });
   await report.getByText('Berry shade', { exact: true }).waitFor();
-  await report.getByText('Beta Factory', { exact: true }).first().waitFor();
+  await report.getByText('Coco', { exact: true }).first().waitFor();
   await a.evaluate(() => { window.print = () => { document.body.dataset.printRequested = 'yes'; }; });
   await a.getByRole('button', { name: 'Print / Save PDF' }).click();
   await a.locator('body[data-print-requested="yes"]').waitFor();
@@ -226,6 +249,39 @@ try {
   await a.getByRole('heading', { name: 'Private browser project' }).waitFor();
   await a.reload();
   await a.getByRole('heading', { name: 'Private browser project' }).waitFor();
+  const restored = await a.evaluate(async root => {
+    const data = await Promise.all(['items', 'components', 'selections', 'formulas', 'factories', 'revisions', 'references', 'images', 'runs', 'documents']
+      .map(async resource => {
+        const response = await fetch(`${root}/catalog/${resource}`);
+        if (!response.ok) throw new Error('Reloaded catalog request failed: ' + resource);
+        return response.json();
+      }));
+    const [items, components, shades, formulas, factories, revisions, references, images, runs, documents] = data;
+    const archive = await (await fetch(root + '/saved-reports')).json();
+    const active = items.find(item => item.item_number === '26909');
+    const formula = formulas.find(item => item.code === 'FORM-1' && item.version === '1');
+    const approved = revisions.find(item => item.status === 'approved');
+    const photo = images.find(item => item.description === 'Coco approved sample photo');
+    const photoResponse = await fetch(`${root}/catalog/images/${photo.id}/file`);
+    const history = await (await fetch(`${root}/history/revisions/${approved.id}`)).json();
+    return {
+      packing: active.packaging, vessel: active.vessel_details, instructions: active.production_notes,
+      componentShade: shades.some(shade => components.some(component => component.id === shade.component_id && component.item_id === active.id)),
+      special: formula.ingredients[0].special, hasSupplier: !!formula.supplier_id,
+      factory: factories.find(factory => factory.id === formula.factory_id).name,
+      versions: formulas.filter(item => item.code === 'FORM-1').length, revisions: revisions.length,
+      approval: Boolean(approved.approved_by && approved.approved_at && history.length && approved.formula_id === formula.id),
+      reused: references.some(reference => reference.item_id === active.id && reference.target_item_id),
+      photo: photoResponse.ok && photo.sample_revision_id === approved.id,
+      run: runs.some(run => run.sample_revision_id === approved.id), document: documents.some(doc => doc.has_file),
+      savedReports: archive.length,
+    };
+  }, workspacePath);
+  assert.deepEqual(restored, {
+    packing: 'Twin-pan compact', vessel: 'Refillable shell', instructions: 'Check signed drawdown', componentShade: true,
+    special: true, hasSupplier: true, factory: 'Coco', versions: 2, revisions: 4, approval: true, reused: true,
+    photo: true, run: true, document: true, savedReports: 1,
+  });
   await a.getByRole('button', { name: 'Log Out' }).click();
   await a.getByRole('heading', { name: 'Log In' }).waitFor();
   console.log('PASS browser signup, login, session refresh, private projects, two-company denial, demo isolation, and logout');

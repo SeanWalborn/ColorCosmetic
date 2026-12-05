@@ -17,6 +17,12 @@ const reviewInput = z.object({
       component_index: z.number().int().min(0).nullable().default(null),
     })).max(50),
     image_ids: z.array(z.uuid()).max(60),
+    visual_review_confirmed: z.boolean().default(false),
+    visual_decisions: z.array(z.object({
+      slide: z.number().int().positive(), label: z.string().trim().min(1).max(160),
+      disposition: z.enum(['selected', 'excluded', 'reused']), notes: z.string().trim().max(1000),
+      color_id: z.uuid().nullable(),
+    }).strict().refine(decision => decision.disposition !== 'reused' || !!decision.color_id)).max(100).default([]),
   }).strict(),
 }).strict().superRefine(({ draft }, context) => {
   if (new Set(draft.shades.map(shade => shade.selection_number)).size !== draft.shades.length ||
@@ -176,6 +182,18 @@ export async function reviewCandidate(company: string, actor: string, jobId: str
   await adminImport(company, actor, async client => {
     const job = await importJob(client, company, jobId, true);
     if (job.state !== 'review') throw new HttpError(409, 'This import is not editable.');
+    const { rows: [source] } = await client.query(
+      'SELECT source_slides FROM import_candidates WHERE company_id=$1 AND job_id=$2 AND id=$3', [company, jobId, candidate]);
+    if (!source) throw new HttpError(404, 'Import item not found.');
+    const visual = review.draft.visual_decisions;
+    if (visual.some(decision => !source.source_slides.includes(decision.slide))) {
+      throw new HttpError(400, 'Visual decisions must reference this candidate’s source slides.');
+    }
+    const colors = [...new Set(visual.flatMap(decision => decision.color_id ? [decision.color_id] : []))];
+    if (colors.length && (await client.query(
+      'SELECT id FROM library_colors WHERE company_id=$1 AND id=ANY($2::uuid[])', [company, colors])).rowCount !== colors.length) {
+      throw new HttpError(400, 'Choose a library color from this company.');
+    }
     let target = null;
     if (review.decision === 'update') {
       const { rows } = await client.query(
@@ -205,7 +223,17 @@ export async function commitImport(company: string, actor: string, id: string) {
     }
     const itemIds: string[] = [];
     for (const { row, review } of chosen) {
-      const { item, components, shades, image_ids } = review.draft;
+      const { item, components, shades, image_ids, visual_review_confirmed, visual_decisions } = review.draft;
+      if (!visual_review_confirmed && (await client.query(
+        `SELECT 1 FROM import_slides WHERE company_id=$1 AND job_id=$2 AND slide_number=ANY($3::integer[])
+         AND jsonb_array_length(coalesce(evidence->'warnings','[]'::jsonb)) > 0 LIMIT 1`,
+        [company, id, row.source_slides])).rowCount) {
+        throw new HttpError(409, 'Confirm review of the original slides before committing this item.');
+      }
+      const reused = [...new Set(visual_decisions.flatMap(decision => decision.disposition === 'reused' ? [decision.color_id] : []))];
+      if (review.decision === 'create' && reused.some(color => !shades.some(shade => shade.library_color_id === color))) {
+        throw new HttpError(400, 'Add an item shade for each confirmed reused library color.');
+      }
       const existing = await client.query('SELECT id,project_id FROM product_items WHERE company_id=$1 AND lower(btrim(item_number))=lower(btrim($2))',
         [company, item.item_number]);
       if (review.decision === 'create' && existing.rows.length) throw new HttpError(409, 'An item number already exists. Review the conflict.');

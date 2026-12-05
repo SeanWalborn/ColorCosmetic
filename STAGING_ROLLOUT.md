@@ -43,7 +43,7 @@ NODE
 )
 ```
 
-Confirm the host from Render as well as the database name. On a fresh staging DB the first run applies `001` through `007`. On a database already at `003`, only `004_product_workspace.sql`, `005_pptx_import.sql`, `006_workspace_history.sql`, and `007_references_documents_reports.sql` should apply. The second run should apply zero migrations. The runner takes an advisory lock, checks recorded file checksums, and commits the changes in one transaction. Do not edit applied files or seed staging with a production export.
+Confirm the host from Render as well as the database name. On a fresh staging DB the first run applies `001` through `008`. On a database already at `003`, only `004_product_workspace.sql`, `005_pptx_import.sql`, `006_workspace_history.sql`, `007_references_documents_reports.sql`, and `008_formula_context.sql` should apply. The second run should apply zero migrations. The runner takes an advisory lock, checks recorded file checksums, and commits the changes in one transaction. Do not edit applied files or seed staging with a production export.
 
 Use an owner `psql` session to verify migration history and create the role. The interactive `\password` command avoids putting the password in SQL history. Use a generated password. Skip `CREATE ROLE` if the restricted role already exists **on this database instance**, and verify its attributes instead.
 
@@ -156,7 +156,7 @@ Manually deploy **staging** after migrations and grants. Expect `/api/health` to
 ## 8. Rollback
 
 1. **Application:** In the production Web Service's **Events** or deploy history, select the last known good deploy and use **Rollback** if available, or deploy the recorded revision with its previous build/start settings. Check environment settings separately. Keep the existing database URL and existing Static Site. Verify health and sign-in as soon as the rollback completes.
-2. **Database:** Migrations `004` through `007` add tables, columns, and history triggers and leave prior tables in place. For a code-only rollback, retain the schema and preserve records created after the release. There are no down migrations. Do not drop tables, delete migration history, or restore over a live primary as routine rollback.
+2. **Database:** Migrations `004` through `008` add tables, columns, and history triggers and leave prior tables in place. For a code-only rollback, retain the schema and preserve records created after the release. There are no down migrations. Do not drop tables, delete migration history, or restore over a live primary as routine rollback.
 3. **Recovery when schema or data is damaged:** Pause writes, capture a backup of the current state, and restore the chosen backup or point-in-time snapshot to a **new** database. Validate it, reapply restricted roles and grants, and reconcile writes after the recovery point. With explicit approval, switch the Web Service's `DATABASE_URL` to the validated recovery instance. Keep the old instance and the private objects for reconciliation. Restoring to an earlier point can lose later writes. Object keys in restored database rows must remain readable from the corresponding bucket versions. Verify tenant isolation before resuming writes.
 
 ### Release compatibility
@@ -166,3 +166,5 @@ Keep the migration 006 history grants during a code-only rollback. Its triggers 
 ### Final workspace smoke checks
 
 After applying migration 007 and the grants, create an unresolved prior-item reference and confirm it against a company item. Prefill a shade from that item's library color and confirm both items use the same reference. Upload a synthetic manufacturing PDF, verify download and a second company's denial, and check a bookmarked company route at a mobile width. Save a report, edit its source record, and reopen and download the snapshot. Retain the bucket objects used by saved report images. The existing bucket policy for `companies/*` covers manufacturing documents, and the Web Service uses the same storage environment variables.
+
+After migration 008, create two versions of a synthetic formula and set the supplier, factory, and ingredient callouts. Link the first version to a shade and verify that its associations and special-ingredient flags survive approval, sign-out, sign-in, and a reload. The existing formula table grants cover migration 008. During private PowerPoint preview, compare the original slide with the selected, excluded, and reused decisions. For reuse, confirm the corresponding shade links to the intended library color. Leave the real deck uncommitted until authorized.

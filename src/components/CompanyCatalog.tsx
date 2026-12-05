@@ -47,7 +47,8 @@ const sections: Record<Resource, { label: string; fields: Field[] }> = {
   ] },
   formulas: { label: 'Formulations', fields: [
     required('code', 'Formula code'), required('version', 'Version'),
-    { key: 'ingredients', label: 'Ingredients, one per line (name | description)', kind: 'ingredients', optional: true },
+    reference('supplier_id', 'Formula supplier', 'suppliers', true), reference('factory_id', 'Formula factory', 'factories', true),
+    { key: 'ingredients', label: 'Ingredients', kind: 'ingredients', optional: true },
     note('notes', 'Formula notes'),
   ] },
   suppliers: { label: 'Suppliers', fields: [required('name', 'Supplier name')] },
@@ -105,7 +106,7 @@ function entryLabel(entry: Entry) {
 
 function displayValue(field: Field, value: unknown) {
   if (field.kind === 'ingredients' && Array.isArray(value)) {
-    return value.map(ingredient => `${ingredient.name} | ${ingredient.description}`).join('\n');
+    return value.map(ingredient => `${ingredient.name}${ingredient.special ? ' (special)' : ''} | ${ingredient.description}`).join('\n');
   }
   if (field.kind === 'date' && value) return String(value).slice(0, 10);
   return String(value ?? '');
@@ -113,12 +114,32 @@ function displayValue(field: Field, value: unknown) {
 
 function toValue(field: Field, value: string) {
   if (field.kind === 'number') return !value && field.optional ? null : Number(value);
-  if (field.kind === 'ingredients') return value.split('\n').filter(line => line.trim()).map(line => {
-    const [name, ...description] = line.split('|');
-    return { name: name.trim(), description: description.join('|').trim() };
-  });
+  if (field.kind === 'ingredients') return JSON.parse(value || '[]');
   if (!value && (field.source || field.options || field.max === 7 || field.key === 'pantone')) return null;
   return value;
+}
+
+type Ingredient = { name: string; description: string; special?: boolean };
+function FormulaIngredients({ initial }: { initial: Ingredient[] }) {
+  const [ingredients, setIngredients] = useState(initial);
+  function change(index: number, update: Partial<Ingredient>) {
+    setIngredients(previous => previous.map((ingredient, i) => i === index ? { ...ingredient, ...update } : ingredient));
+  }
+  return <fieldset><legend>Ingredients</legend>
+    <input type="hidden" name="ingredients" value={JSON.stringify(ingredients)}/>
+    {ingredients.map((ingredient, index) => <div className="item-card" key={index}>
+      <label>Ingredient name<input required maxLength={160} value={ingredient.name}
+        onChange={event => change(index, { name: event.target.value })}/></label>
+      <label>Ingredient notes<textarea maxLength={4000} value={ingredient.description}
+        onChange={event => change(index, { description: event.target.value })}/></label>
+      <label><input type="checkbox" checked={Boolean(ingredient.special)}
+        onChange={event => change(index, { special: event.target.checked })}/> Special ingredient</label>
+      <button type="button" className="secondary-button" onClick={() =>
+        setIngredients(previous => previous.filter((_, i) => i !== index))}>Remove ingredient</button>
+    </div>)}
+    <button type="button" className="secondary-button" disabled={ingredients.length >= 30}
+      onClick={() => setIngredients(previous => [...previous, { name: '', description: '', special: false }])}>Add ingredient</button>
+  </fieldset>;
 }
 
 function ColorValue({ name, initial }: { name: string; initial: string }) {
@@ -313,6 +334,8 @@ export default function CompanyCatalog({ companyId, role, initialResource, focus
               .filter(selection => selection.item_id === reuse.item).map(selection => Number(selection.selection_number))) : undefined
           : undefined;
         const value = displayValue(field, current?.[field.key] ?? (field.key === 'project_id' ? project : reuseValue));
+        if (field.kind === 'ingredients') return <FormulaIngredients key={field.key}
+          initial={Array.isArray(current?.ingredients) ? current.ingredients as Ingredient[] : []}/>;
         if (field.key === 'target_hex') return <ColorValue key={field.key} name={field.key} initial={value}/>;
         const options = field.options?.filter(option =>
           option !== 'approved' || canApprove);
@@ -324,7 +347,7 @@ export default function CompanyCatalog({ companyId, role, initialResource, focus
           </select> : options ? <select aria-label={field.label} name={field.key} defaultValue={value || (field.optional ? '' : options[0])} required={!field.optional}>
             {field.optional && <option value="">None</option>}
             {options.map(option => <option key={option}>{option}</option>)}
-          </select> : field.kind === 'notes' || field.kind === 'ingredients' ? <textarea name={field.key} maxLength={4000} defaultValue={value}/>
+          </select> : field.kind === 'notes' ? <textarea name={field.key} maxLength={4000} defaultValue={value}/>
             : <input name={field.key} type={field.kind ?? 'text'} defaultValue={value} maxLength={field.max ?? 160}
               min={field.key === 'quantity' ? 0 : field.kind === 'number' ? 1 : undefined} max={field.key === 'quantity' ? 2147483647 : field.kind === 'number' ? 9999 : undefined} required={!field.optional}/>}
         </label>;

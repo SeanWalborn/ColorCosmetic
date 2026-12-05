@@ -8,11 +8,14 @@ type Shade = {
   name: string; selection_number: number; library_color_id: string; component_index: number | null;
   formula_id: string | null; supplier_id: string | null; factory_id: string | null;
 };
+type VisualDecision = { slide: number; label: string; disposition: 'selected' | 'excluded' | 'reused'; notes: string; color_id: string | null };
 type Draft = {
   item: { item_number: string; name: string; category: string; description: string; packaging: string; production_notes: string };
   components: { name: string; description?: string; packaging?: string; production_notes?: string }[];
   shades: Shade[];
   image_ids: string[];
+  visual_review_confirmed?: boolean;
+  visual_decisions?: VisualDecision[];
 };
 type Candidate = {
   id: string; item_number: string; decision: 'review' | 'create' | 'update' | 'skip';
@@ -38,6 +41,13 @@ function CandidateEditor({ candidate, preview, choices, base, save, busy }: {
   const images = preview.images.filter(image => candidate.source_slides.includes(image.slide_number));
   const committed = preview.state === 'committed';
   const editing = !committed && decision !== 'skip';
+
+  const visual = draft.visual_decisions ?? [];
+  const needsVisualReview = sources.some(slide => slide.evidence.warnings.length > 0);
+
+  function changeVisual(index: number, changes: Partial<VisualDecision>) {
+    setDraft({ ...draft, visual_decisions: visual.map((entry, i) => i === index ? { ...entry, ...changes } : entry) });
+  }
 
   function editShade(index: number, changes: Partial<Shade>) {
     setDraft({ ...draft, shades: draft.shades.map((shade, i) => i === index ? { ...shade, ...changes } : shade) });
@@ -65,6 +75,13 @@ function CandidateEditor({ candidate, preview, choices, base, save, busy }: {
       {images.map(image => <a className="text-link" key={image.id} target="_blank" rel="noreferrer"
         href={accountUrl(`${base}/${preview.id}/images/${image.id}`)}>Slide {image.slide_number} · {image.evidence.alt || 'Embedded image'}</a>)}
     </details>
+    {committed && visual.length > 0 && <details><summary>Saved visual decisions</summary>
+      <ul>{visual.map((entry, index) => <li key={index}>
+        Slide {entry.slide}: {entry.label} · {entry.disposition}
+        {entry.color_id && ` · ${choices.colors.find(color => color.id === entry.color_id)?.label ?? 'Library reference unavailable'}`}
+        {entry.notes && ` · ${entry.notes}`}
+      </li>)}</ul>
+    </details>}
     {!committed && <form className="item-fields" onSubmit={submit}>
       <label>Import decision<select aria-label="Import decision" required value={decision} onChange={event =>
         setDecision(event.target.value as typeof decision)}>
@@ -88,6 +105,33 @@ function CandidateEditor({ candidate, preview, choices, base, save, busy }: {
           </div>)}
           {decision !== 'update' && <button type="button" className="secondary-button" onClick={() =>
             setDraft({ ...draft, components: [...draft.components, { name: '' }] })}>Add component</button>}
+        </fieldset>
+        <fieldset><legend>Visual shade review</legend>
+          <p>Open the original PowerPoint to review green outlines, red X marks, and layout. Record your decisions here. For each reused color on a new item, also add a shade selection linked to that library color.</p>
+          <label><input type="checkbox" required={needsVisualReview} checked={Boolean(draft.visual_review_confirmed)}
+            onChange={event => setDraft({ ...draft, visual_review_confirmed: event.target.checked })}/> I reviewed the original slides and visual annotations</label>
+          {visual.map((entry, index) => <div className="item-card item-fields" key={index}>
+            <label>Source slide<select value={entry.slide} onChange={event => changeVisual(index, { slide: Number(event.target.value) })}>
+              {candidate.source_slides.map(slide => <option key={slide}>{slide}</option>)}</select></label>
+            <label>Shade or annotation label<input maxLength={160} required value={entry.label}
+              onChange={event => changeVisual(index, { label: event.target.value })}/></label>
+            <label>Visual disposition<select aria-label="Visual disposition" value={entry.disposition}
+              onChange={event => changeVisual(index, { disposition: event.target.value as VisualDecision['disposition'], color_id: null })}>
+              <option value="selected">Selected</option><option value="excluded">Excluded</option><option value="reused">Reused</option>
+            </select></label>
+            {entry.disposition === 'reused' && <label>Reused library color<select required value={entry.color_id ?? ''}
+              onChange={event => changeVisual(index, { color_id: event.target.value || null })}>
+              <option value="">Choose a color</option>{choices.colors.map(color => <option key={color.id} value={color.id}>{color.label}</option>)}
+            </select></label>}
+            <label>Visual review notes<textarea maxLength={1000} value={entry.notes}
+              onChange={event => changeVisual(index, { notes: event.target.value })}/></label>
+            <button className="secondary-button" type="button" onClick={() =>
+              setDraft({ ...draft, visual_decisions: visual.filter((_, i) => i !== index) })}>Remove visual decision</button>
+          </div>)}
+          <button className="secondary-button" type="button" disabled={visual.length >= 100} onClick={() =>
+            setDraft({ ...draft, visual_decisions: [...visual, {
+              slide: candidate.source_slides[0], label: '', disposition: 'selected', notes: '', color_id: null,
+            }] })}>Add visual decision</button>
         </fieldset>
         <fieldset><legend>Shade selections</legend>
           {draft.shades.map((shade, i) => <div className="item-card" key={i}>

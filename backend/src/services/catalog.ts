@@ -33,7 +33,8 @@ export const catalog = {
   factories: { table: 'factories', input: z.object({ name, supplier_id: optionalId.default(null) }).strict(), fixed: [] },
   formulas: { table: 'formulas', input: z.object({
     code: name, version: name, notes: notes.default(''),
-    ingredients: z.array(z.object({ name, description: notes }).strict()).max(30).default([]),
+    supplier_id: optionalId.default(null), factory_id: optionalId.default(null),
+    ingredients: z.array(z.object({ name, description: notes, special: z.boolean().default(false) }).strict()).max(30).default([]),
   }).strict(), fixed: [] },
   samples: { table: 'factory_samples', input: z.object({
     library_color_id: id, selection_id: optionalId.default(null), factory_id: id, sample_number: name, product_type: name,
