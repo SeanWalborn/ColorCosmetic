@@ -1,5 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import CompanyImports from '../components/CompanyImports';
+import CompanyCatalog from '../components/CompanyCatalog';
 import CompanyProjects from '../components/CompanyProjects';
 import { accountApi, ApiError, companyRoles, type CompanyRole, type Profile } from '../api/accounts';
 
@@ -65,6 +67,8 @@ export default function Company({ profileOnly = false }: { profileOnly?: boolean
     }, message);
   }
 
+  const [importsOpen, setImportsOpen] = useState(false);
+  const [catalogOpen, setCatalogOpen] = useState(false);
   const admin = company?.role === 'administrator';
   return <section className="section-block company-page">
     <div className="section-heading">
@@ -87,6 +91,14 @@ export default function Company({ profileOnly = false }: { profileOnly?: boolean
       <button className="primary-button" disabled={busy}>Save Profile</button>
     </form>}
     {company && <>
+      <details className="section-block" onToggle={event => setCatalogOpen(event.currentTarget.open)}>
+        <summary>Product and color workspace</summary>
+        {catalogOpen && <CompanyCatalog key={company.details.id} companyId={company.details.id} role={company.role}/>}
+      </details>
+      {admin && <details className="section-block" onToggle={event => setImportsOpen(event.currentTarget.open)}>
+        <summary>PowerPoint import</summary>
+        {importsOpen && <CompanyImports key={company.details.id} companyId={company.details.id}/>}
+      </details>}
       <CompanyProjects key={company.details.id} companyId={company.details.id} role={company.role}/>
       <section className="section-block item-card">
         <h2>Company Profile</h2>
@@ -132,7 +144,7 @@ export default function Company({ profileOnly = false }: { profileOnly?: boolean
           : <p>No pending invitations.</p>}
         </>}
       </section>
-      <p>Item, color, and sample development tools are available in the separate demo workspace.</p>
+
     </>}
   </section>;
 }

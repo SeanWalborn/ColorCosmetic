@@ -1,0 +1,50 @@
+# Company product development and PowerPoint review
+
+Test these features with a disposable PostgreSQL 17 database and a private development bucket. This release adds migrations `004_product_workspace.sql` and `005_pptx_import.sql`. It does not apply them on startup.
+
+## Local setup
+
+From the repository root, install dependencies and build the consolidated app:
+
+```sh
+npm ci
+npm run build:render
+npm --prefix backend run migrate
+npm --prefix backend start
+```
+
+Before running the migration command, set `MIGRATION_DATABASE_URL` to the disposable database's migration login. Give the application its separate restricted `DATABASE_URL`. Apply the existing account and project grants in [DEPLOYMENT.md](DEPLOYMENT.md) and the additional grants below as the migration role. Replace `color_api` with the test runtime login.
+
+```sql
+GRANT SELECT, INSERT, UPDATE ON
+  product_items, item_components, library_colors, item_color_selections,
+  suppliers, factories, formulas, factory_samples, sample_revisions, image_metadata,
+  import_jobs, import_candidates
+TO color_api;
+GRANT SELECT, INSERT ON import_slides, import_media TO color_api;
+```
+
+For a local HTTP check, set `NODE_ENV=development`, `FRONTEND_ORIGINS=http://localhost:3001`, and `ACCOUNT_FRONTEND_URL=http://localhost:3001/`. Open `http://localhost:3001/`. For production-cookie testing use HTTPS with the matching frontend origin.
+
+File operations require `OBJECT_STORAGE_BUCKET` and `OBJECT_STORAGE_REGION`. Set `OBJECT_STORAGE_ENDPOINT` for an S3-compatible provider that needs a custom URL. A production endpoint must use HTTPS. Supply credentials through the AWS SDK's runtime credential provider, for example secret environment variables `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. Keep the bucket private, enable server-side encryption, and restrict the application's permissions to read, write, and clean up files under its `companies/` prefix. Use a separate bucket for local tests. Downloads go through the authenticated API and are marked `no-store`.
+
+## Test from the company dashboard
+
+**Manual workflow.** Create a company in the disposable instance and add a project under **Company Projects**. Open **Product and color workspace**. Use **Record type** and **Add record** to create a product item. Then add components, a reusable library color, suppliers and factories, a formula version, and shade selections linked to the item. Add a factory sample and revisions. Revision numbers are assigned per sample. Managers and administrators can approve samples. An approved revision keeps its formulation history, so create a new formula version before changing a formula used by a sample revision. Under **Image references**, save the description and associations, then attach and open a JPEG, PNG, or WebP file. Reload and verify the saved records are still available.
+
+**Import workflow.** Sign in as an administrator and open **PowerPoint import**. Choose a project and upload a synthetic PPTX. Processing starts in the background of the API process. Open each candidate's source slides, review the text and image links against the source, edit fields, and choose Create, Update, or Skip. Use **Add shade** to link confirmed library colors and existing formulas, suppliers, and factories. Close and reopen the panel to refresh catalog choices after manually adding a missing reference. Updates change existing item fields only. Edit existing component and shade records in the workspace. Each source photo can be assigned to one item per import. Save all review decisions and explicitly choose **Commit import**. Reopen the production catalog to see the saved items and images. Use **Import history** to inspect the saved decisions, source deck, slides, and resulting records.
+
+The parser recognizes labeled fields and common item and Pantone patterns. It preserves other text and possible referenced item numbers as evidence. Layout marks and shade-to-component assignments require a reviewer. Unsupported image formats and external media are flagged. The actual company deck still needs an authorized private staging review.
+
+**Automated checks.** Run `npm --prefix backend test` for the synthetic extractor and schema tests. Set `TEST_DATABASE_URL` to the disposable runtime login and run `npm --prefix backend run test:accounts` for product persistence, tenant checks, object uploads and downloads through a test S3-compatible server, and staging, validation, and repeat-commit behavior. Run `npm run test:company` against a local app with `COMPANY_TEST_BASE_URL` set. For the import browser check, generate the synthetic fixture and point `PPTX_TEST_FILE` at the generated file:
+
+```sh
+backend/node_modules/.bin/tsx -e "import {fixturePptx} from './backend/test/pptxFixture.ts'; import {writeFile} from 'node:fs/promises'; fixturePptx().then(data=>writeFile('/tmp/color-cosmetics-synthetic.pptx',data));"
+PPTX_TEST_FILE=/tmp/color-cosmetics-synthetic.pptx npm run test:import
+```
+
+## Before a production rollout
+
+- Use a separate Render staging Web Service, database, and private object store to validate the real file with approval. The staged source and extracted images are company-private and are never used by Demo Mode.
+- The background task runs within the API service. After a restart interrupts processing, an administrator can retry once the 15-minute processing window has passed. A dedicated worker and automated recovery are follow-up work for larger or concurrent imports.
+- Agree on document retention with the company. Never expire all objects under the import prefix indiscriminately since committed image records can still refer to those objects. Define cleanup that checks PostgreSQL references before removing private objects.

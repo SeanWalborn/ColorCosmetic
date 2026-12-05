@@ -7,11 +7,16 @@ export class ApiError extends Error {
   constructor(public readonly status: number, message: string) { super(message); }
 }
 
-export async function accountApi<T = void>(path: string, options?: { method: 'POST' | 'PATCH'; body?: object }): Promise<T> {
+export function accountUrl(path: string) {
   if (!accountsConfigured) throw new ApiError(503, 'Company accounts are unavailable in this build.');
+  return `${apiBase}/api/account${path}`;
+}
+
+export async function accountApi<T = void>(path: string, options?: { method: 'POST' | 'PATCH'; body?: object }): Promise<T> {
+  const url = accountUrl(path);
   let response: Response;
   try {
-    response = await fetch(`${apiBase}/api/account${path}`, {
+    response = await fetch(url, {
       credentials: 'include', method: options?.method,
       headers: options?.body ? { 'Content-Type': 'application/json' } : undefined,
       body: options?.body ? JSON.stringify(options.body) : undefined,

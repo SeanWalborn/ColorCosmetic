@@ -1,3 +1,7 @@
+import { importsRouter } from '../controllers/imports.js';
+import { raw } from 'express';
+import { companyImageFile } from '../controllers/catalogImages.js';
+import { companyCatalog } from '../controllers/catalog.js';
 import { getCompanyProjects, saveCompanyProject } from '../controllers/projects.js';
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
@@ -238,3 +242,14 @@ accountsRouter.patch('/companies/:company/members/:member', async (request, resp
 accountsRouter.get('/companies/:company/projects', getCompanyProjects);
 accountsRouter.post('/companies/:company/projects', saveCompanyProject);
 accountsRouter.patch('/companies/:company/projects/:project', saveCompanyProject);
+
+accountsRouter.get('/companies/:company/catalog/:resource', companyCatalog);
+accountsRouter.get('/companies/:company/catalog/:resource/:record', companyCatalog);
+accountsRouter.post('/companies/:company/catalog/:resource', companyCatalog);
+accountsRouter.patch('/companies/:company/catalog/:resource/:record', companyCatalog);
+
+accountsRouter.get('/companies/:company/catalog/images/:image/file', companyImageFile);
+accountsRouter.post('/companies/:company/catalog/images/:image/file',
+  raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: '10mb' }), companyImageFile);
+
+accountsRouter.use('/companies/:company/imports', importsRouter);
