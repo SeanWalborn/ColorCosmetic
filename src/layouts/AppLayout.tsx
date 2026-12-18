@@ -41,12 +41,12 @@ export default function AppLayout() {
     topbar={<label className="demo-user-switch">Demo user<select aria-label="Simulated logged-in user" value={currentUser.id}
       onChange={event => switchUser(event.target.value)}>{users.map(user =>
         <option key={user.id} value={user.id}>{user.name} · {user.role}</option>)}</select></label>}>
-    <div className="demo-toolbar">
+    <header className="demo-toolbar">
       <strong>Demo Mode</strong>
       <Link className="secondary-button" to="/"><ArrowLeft size={16} aria-hidden="true"/>Back to Home</Link>
-      <Link className="text-link" to="/about/signup">Create Company Account</Link>
+      <Link className="secondary-button" to="/about/signup">Create Company Account</Link>
       <button className="secondary-button" disabled={resetting} onClick={() => void reset()}>Reset Demo</button>
-    </div>
+    </header>
     {resetError && <p className="form-error" role="alert">{resetError}</p>}
     {persistenceError && <p className="form-error" role="alert">{persistenceError}</p>}
     <div key={`${currentUser.id}-${currentUser.role}`}><Outlet/></div>

@@ -33,6 +33,17 @@ try {
   log('public homepage opens the interactive seeded demo');
 
   const exitDemo = async () => {
+    const toolbar = page.locator('.demo-toolbar');
+    const controls = await toolbar.locator('a, button').evaluateAll(nodes => nodes.map(node => {
+      const style = getComputedStyle(node);
+      return [style.height, style.padding, style.backgroundColor, style.border, style.color];
+    }));
+    assert.equal(controls.length, 3);
+    assert.equal(new Set(controls.map(JSON.stringify)).size, 1);
+    assert.equal(controls[0][0], '44px');
+    assert.equal(await page.locator('main').evaluate(el => getComputedStyle(el).borderTop), '2px solid rgb(188, 48, 57)');
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await page.waitForFunction(() => document.querySelector('.demo-toolbar strong').getBoundingClientRect().top >= 0);
     const before = await page.evaluate(() => localStorage.getItem('color-cosmetics-workspace-v1'));
     await page.getByRole('link', { name: 'Back to Home', exact: true }).click();
     await wait('Manage every shade from reference to approval.');

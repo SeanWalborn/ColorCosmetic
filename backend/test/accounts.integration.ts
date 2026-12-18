@@ -176,7 +176,10 @@ test('password reset consumes the email token and invalidates prior sessions', a
   assert.equal((await request('/me', { cookie: adminA })).status, 401);
   const login = await request('/login', { method: 'POST', body: { email: adminEmail, password: replacement } });
   assert.equal(login.status, 204);
-  const updatedCookie = cookieFrom(login);
+  assert(database);
+  await database.query("UPDATE account_sessions SET expires_at=now() - interval '1 minute' WHERE user_id=$1", [adminId]);
+  assert.equal((await request('/me', { cookie: cookieFrom(login) })).status, 401);
+  const updatedCookie = cookieFrom(await request('/login', { method: 'POST', body: { email: adminEmail, password: replacement } }));
   assert.equal((await request('/logout', { method: 'POST', cookie: updatedCookie })).status, 204);
   assert.equal((await request('/me', { cookie: updatedCookie })).status, 401);
 });

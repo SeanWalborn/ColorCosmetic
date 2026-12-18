@@ -96,7 +96,30 @@ dl.item-fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px)
 .landing-swatches span:nth-child(3) { background: #d5b59a; }
 .landing .section-block > h2 { margin-bottom: 14px; }
 .landing footer { display: flex; flex-wrap: wrap; gap: 16px; }
-.demo-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 10px 0 16px; }
+@media screen {
+  main:has(> .demo-toolbar) { border: 2px solid #bc3039; }
+  .demo-toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 10px 0;
+    margin-bottom: 16px;
+    background: var(--canvas);
+    border-bottom: 1px solid var(--border);
+  }
+  .demo-toolbar strong { color: #a51e2d; margin-right: auto; }
+  .demo-toolbar .secondary-button { height: 44px; padding: 0 14px; text-decoration: none; }
+}
+@media screen and (max-width: 850px) {
+  .demo-toolbar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .demo-toolbar strong, .demo-toolbar a:last-of-type { grid-column: 1 / -1; }
+  .demo-toolbar a:last-of-type { grid-row: 3; }
+  .demo-toolbar .secondary-button { padding: 0 6px; gap: 4px; }
+}
 .account-panel { max-width: 540px; width: 100%; }
 .account-panel .primary-button { justify-self: start; }
 .company-page .item-fields { max-width: 620px; }

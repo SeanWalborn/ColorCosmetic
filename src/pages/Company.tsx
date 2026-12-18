@@ -105,7 +105,7 @@ export default function Company({ profileOnly = false }: { profileOnly?: boolean
     </form>}
     {company && company.details.id === companyId && <>
       {section === 'activity' && <CompanyOverview key={`${companyId}:${activityPage}`} companyId={company.details.id} activityPage={activityPage}/>}
-      {section === 'dashboard' && <CompanyOverview key={company.details.id} companyId={company.details.id}/>}
+      {section === 'dashboard' && <CompanyOverview key={`overview:${company.details.id}`} companyId={company.details.id}/>}
       {section === 'dashboard' && <details className="section-block" onToggle={event => setCatalogOpen(event.currentTarget.open)}>
         <summary>Product and color workspace</summary>
         {catalogOpen && <CompanyCatalog key={company.details.id} companyId={company.details.id} role={company.role}/>}
@@ -118,7 +118,7 @@ export default function Company({ profileOnly = false }: { profileOnly?: boolean
         {importsOpen && <CompanyImports key={company.details.id} companyId={company.details.id}/>}
       </details>}
       {admin && section === 'imports' && <CompanyImports key={company.details.id} companyId={company.details.id}/>}
-      {(section === 'dashboard' || section === 'projects') && <CompanyProjects key={company.details.id} companyId={company.details.id} role={company.role}/>}
+      {(section === 'dashboard' || section === 'projects') && <CompanyProjects key={`projects:${company.details.id}`} companyId={company.details.id} role={company.role}/>}
       {section === 'reports' && <CompanyReports key={company.details.id} companyId={company.details.id} role={company.role}/>}
       {section === 'team' && <>
       <section className="section-block item-card">
