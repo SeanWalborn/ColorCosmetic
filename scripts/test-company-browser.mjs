@@ -23,7 +23,63 @@ async function signup(page, label) {
   return page.url();
 }
 
-try {
+async function testNavigation(page, dashboard) {
+  const heading = name => page.getByRole('heading', { name, exact: true }).waitFor();
+  const button = name => page.getByRole('button', { name, exact: true });
+  const activity = page.locator('nav').getByRole('link', { name: 'Activity History' });
+  await button('Create Project').waitFor();
+  assert.equal(await page.getByText('Recent activity', { exact: true }).count(), 0);
+  assert.equal(await page.locator('.company-activity').count(), 0);
+  await activity.click();
+  await heading('Activity History');
+  const entry = page.locator('.company-activity li').filter({ hasText: 'Private browser project' });
+  await entry.waitFor();
+  assert.match(await entry.innerText(), /Browser Tester/);
+  assert.match(await entry.innerText(), /insert|create/i);
+  assert.ok(Date.parse(await entry.locator('time').getAttribute('datetime')));
+  await page.goBack();
+  await button('Create Project').waitFor();
+  await page.goForward();
+  await entry.waitFor();
+  await page.reload();
+  await entry.waitFor();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await button('Open navigation').click();
+  await activity.click();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  for (const route of ['login', 'signup']) {
+    await page.goto(new URL('#/about/' + route, url).href);
+    await page.waitForURL(dashboard);
+    await button('Create Project').waitFor();
+  }
+  await button('Log Out').click();
+  await heading('Log In');
+  await page.goBack();
+  await heading('Log In');
+  for (const path of [dashboard, new URL('#/account/profile', url).href]) {
+    await page.goto(path);
+    await page.waitForURL(/#\/about\/login$/);
+    await heading('Log In');
+    assert.equal(await button('Create Project').count(), 0);
+  }
+
+  await page.goto(url);
+  await page.getByRole('link', { name: 'Log In', exact: true }).click();
+  await page.getByLabel('Email', { exact: true }).fill(`A-admin-${suffix}@example.test`);
+  await page.getByLabel('Password', { exact: true }).fill('A long browser test password');
+  await button('Log In').click();
+  await page.waitForURL(dashboard);
+  await button('Create Project').waitFor();
+  await page.goBack();
+  await page.waitForURL(url);
+  await page.goForward();
+  await heading('Private browser project');
+  console.log('PASS activity, mobile layout, session restoration, auth redirects, logout and browser history');
+}
+
+async function run() {
   const a = await browser.newPage();
   const b = await browser.newPage();
   const pathA = await signup(a, 'A');
@@ -36,6 +92,8 @@ try {
   await a.getByRole('heading', { name: 'Private browser project' }).waitFor();
   await a.reload();
   await a.getByRole('heading', { name: 'Private browser project' }).waitFor();
+  await testNavigation(a, pathA);
+  if (process.argv.includes('--navigation-only')) return;
   await a.getByText('Product and color workspace', { exact: true }).click();
   const catalog = a.locator('section').filter({ has: a.getByRole('heading', { name: 'Product development', exact: true }) });
   await catalog.getByRole('button', { name: 'Add record' }).click();
@@ -285,6 +343,10 @@ try {
   await a.getByRole('button', { name: 'Log Out' }).click();
   await a.getByRole('heading', { name: 'Log In' }).waitFor();
   console.log('PASS browser signup, login, session refresh, private projects, two-company denial, demo isolation, and logout');
+}
+
+try {
+  await run();
 } finally {
   await browser.close();
 }

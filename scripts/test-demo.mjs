@@ -32,6 +32,17 @@ try {
   await wait('Item #26909 · Satin Lipstick');
   log('public homepage opens the interactive seeded demo');
 
+  const exitDemo = async () => {
+    const before = await page.evaluate(() => localStorage.getItem('color-cosmetics-workspace-v1'));
+    await page.getByRole('link', { name: 'Back to Home', exact: true }).click();
+    await wait('Manage every shade from reference to approval.');
+    assert.equal(new URL(page.url()).hash, '#/');
+    assert.equal(await page.evaluate(() => localStorage.getItem('color-cosmetics-workspace-v1')), before);
+  };
+  await exitDemo();
+  await go('projects/summer-lip/items/demo-item-26909');
+  await wait('Item #26909 · Satin Lipstick');
+
   await page.evaluate(() => {
     const key = 'color-cosmetics-workspace-v1';
     const state = JSON.parse(localStorage.getItem(key));
@@ -207,6 +218,10 @@ try {
   await page.getByRole('heading', { name: 'Guava Kiss' }).waitFor();
   await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+  await exitDemo();
+  await go('colors/LIP-001');
+  await wait('Guava Kiss');
+  log('desktop item and mobile color details exit to home without changing demo data');
   await click('Open navigation');
   await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Projects' }).click();
   await page.getByRole('heading', { name: 'Projects', exact: true }).waitFor();

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { LayoutDashboard, Layers3, Palette, FlaskConical, GitCompareArrows, FileText, Users, Image, Boxes, Factory, Link2, FolderOpen, Upload } from 'lucide-react';
+import { History, LayoutDashboard, Layers3, Palette, FlaskConical, GitCompareArrows, FileText, Users, Image, Boxes, Factory, Link2, FolderOpen, Upload } from 'lucide-react';
 import WorkspaceFrame from '../layouts/WorkspaceFrame';
 import CompanyOverview from '../components/CompanyOverview';
 import CompanyReports from '../components/CompanyReports';
@@ -21,6 +21,8 @@ export default function Company({ profileOnly = false }: { profileOnly?: boolean
   const navigate = useNavigate();
   const [search] = useSearchParams();
   const section = search.get('section') ?? 'dashboard';
+  const page = Number(search.get('page'));
+  const activityPage = Number.isInteger(page) && page > 0 && page <= 1000000 ? page : 1;
   const catalogResource = search.get('resource') ?? undefined;
   const catalogRecord = search.get('record') ?? undefined;
   const reuseItem = search.get('reuseItem');
@@ -101,7 +103,8 @@ export default function Company({ profileOnly = false }: { profileOnly?: boolean
       <label>Job title<input name="jobTitle" defaultValue={profile.user.job_title} maxLength={100}/></label>
       <button className="primary-button" disabled={busy}>Save Profile</button>
     </form>}
-    {company && <>
+    {company && company.details.id === companyId && <>
+      {section === 'activity' && <CompanyOverview key={`${companyId}:${activityPage}`} companyId={company.details.id} activityPage={activityPage}/>}
       {section === 'dashboard' && <CompanyOverview key={company.details.id} companyId={company.details.id}/>}
       {section === 'dashboard' && <details className="section-block" onToggle={event => setCatalogOpen(event.currentTarget.open)}>
         <summary>Product and color workspace</summary>
@@ -117,7 +120,7 @@ export default function Company({ profileOnly = false }: { profileOnly?: boolean
       {admin && section === 'imports' && <CompanyImports key={company.details.id} companyId={company.details.id}/>}
       {(section === 'dashboard' || section === 'projects') && <CompanyProjects key={company.details.id} companyId={company.details.id} role={company.role}/>}
       {section === 'reports' && <CompanyReports key={company.details.id} companyId={company.details.id} role={company.role}/>}
-      {(section === 'dashboard' || section === 'team') && <>
+      {section === 'team' && <>
       <section className="section-block item-card">
         <h2>Company Profile</h2>
         {admin ? <form key={company.details.id} className="item-fields" onSubmit={event => submit(event, path, 'PATCH', 'Company profile saved.')}>
@@ -130,6 +133,14 @@ export default function Company({ profileOnly = false }: { profileOnly?: boolean
       </section>
       <section className="section-block item-card">
         <h2>Team Management</h2>
+        {admin && <>
+          <h3>Invite an Employee</h3>
+          <form className="item-fields account-panel" onSubmit={event => submit(event, `${path}/invitations`, 'POST', 'Invitation sent.')}>
+            <label>Email<input name="email" type="email" required maxLength={254}/></label>
+            <label>Role<select name="role" defaultValue="viewer">{companyRoles.map(role => <option key={role}>{role}</option>)}</select></label>
+            <button className="primary-button" disabled={busy}>Send Invitation</button>
+          </form>
+        </>}
         <ul className="item-card-list">{company.team.map(member => <li key={member.id} className="item-card">
           <strong>{member.first_name} {member.last_name}</strong>
           <span>{[member.job_title, member.email, member.role].filter(Boolean).join(' · ')}</span>
@@ -151,12 +162,6 @@ export default function Company({ profileOnly = false }: { profileOnly?: boolean
           </div>}
         </li>)}</ul>
         {admin && <>
-          <h3>Invite an Employee</h3>
-          <form className="item-fields account-panel" onSubmit={event => submit(event, `${path}/invitations`, 'POST', 'Invitation sent.')}>
-            <label>Email<input name="email" type="email" required maxLength={254}/></label>
-            <label>Role<select name="role" defaultValue="viewer">{companyRoles.map(role => <option key={role}>{role}</option>)}</select></label>
-            <button className="primary-button" disabled={busy}>Send Invitation</button>
-          </form>
           <h3>Pending Invitations</h3>
           {company.pending.length ? <ul>{company.pending.map(invite => <li key={invite.id}>{invite.email} · {invite.role}</li>)}</ul>
           : <p>No pending invitations.</p>}
@@ -182,6 +187,7 @@ export default function Company({ profileOnly = false }: { profileOnly?: boolean
     { key: 'catalog&resource=references', label: 'Product references', icon: Link2 },
     { key: 'catalog&resource=documents', label: 'Documents', icon: FolderOpen },
     { key: 'reports', label: 'Reports', icon: FileText },
+    { key: 'activity', label: 'Activity History', icon: History },
     { key: 'team', label: 'Team', icon: Users },
     ...(admin ? [{ key: 'imports', label: 'PowerPoint imports', icon: Upload }] : []),
   ];
