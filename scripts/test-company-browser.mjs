@@ -54,8 +54,18 @@ async function testNavigation(page, dashboard) {
     await page.waitForURL(dashboard);
     await button('Create Project').waitFor();
   }
-  await button('Log Out').click();
-  await heading('Log In');
+  assert.equal(await page.locator('main').evaluate(el => getComputedStyle(el).borderTopWidth), '0px');
+  await page.goto(url);
+  const publicNav = page.getByRole('navigation', { name: 'Public navigation' });
+  const homeDashboard = publicNav.getByRole('link', { name: 'Dashboard' });
+  await homeDashboard.waitFor();
+  assert.equal(await publicNav.getByText('Log In').count(), 0);
+  await homeDashboard.click();
+  await page.waitForURL(dashboard);
+  await button('Create Project').waitFor();
+  await page.goto(url);
+  await publicNav.getByRole('button', { name: 'Log Out' }).click();
+  await publicNav.getByText('Log In').waitFor();
   await page.goBack();
   await heading('Log In');
   for (const path of [dashboard, new URL('#/account/profile', url).href]) {
@@ -66,7 +76,15 @@ async function testNavigation(page, dashboard) {
   }
 
   await page.goto(url);
+  await page.route('**/api/account/me', route => route.abort('failed'));
   await page.getByRole('link', { name: 'Log In', exact: true }).click();
+  await page.getByRole('alert').filter({ hasText: 'Cannot reach' }).waitFor();
+  await page.unroute('**/api/account/me');
+  const anonymous = page.waitForResponse(response => response.url().endsWith('/api/account/me'));
+  await button('Retry connection').click();
+  assert.equal((await anonymous).status(), 401);
+  await heading('Log In');
+  assert.equal(await page.getByRole('alert').count(), 0);
   await page.getByLabel('Email', { exact: true }).fill(`A-admin-${suffix}@example.test`);
   await page.getByLabel('Password', { exact: true }).fill('A long browser test password');
   await button('Log In').click();
@@ -80,6 +98,17 @@ async function testNavigation(page, dashboard) {
 }
 
 async function run() {
+  const chooser = await browser.newPage();
+  await chooser.route('**/api/account/me', route => route.fulfill({ json: {
+    user: { first_name: 'Fixture', last_name: 'User', email: 'fixture@example.test' },
+    memberships: ['One', 'Two'].map(id => ({ id, name: id, role: 'viewer' })),
+  } }));
+  await chooser.goto(url);
+  await chooser.getByRole('link', { name: 'Dashboard', exact: true }).click();
+  await chooser.waitForURL(/#\/account\/profile$/);
+  for (const name of ['One', 'Two']) await chooser.getByRole('link', { name: name + ' · viewer' }).waitFor();
+  await chooser.close();
+  console.log('PASS public dashboard preserves company selection for multiple memberships');
   const a = await browser.newPage();
   const b = await browser.newPage();
   const pathA = await signup(a, 'A');
@@ -92,6 +121,20 @@ async function run() {
   await a.getByRole('heading', { name: 'Private browser project' }).waitFor();
   await a.reload();
   await a.getByRole('heading', { name: 'Private browser project' }).waitFor();
+  const overview = a.getByRole('heading', { name: 'Workspace overview', exact: true });
+  const sidebar = a.getByRole('navigation', { name: 'Company workspace navigation' });
+  for (let visit = 0; visit <= 5; visit++) {
+    if (visit) {
+      await sidebar.getByRole('link', { name: 'Projects', exact: true }).click();
+      await a.waitForURL(/section=projects$/);
+      assert.equal(await overview.count(), 0);
+      await sidebar.getByRole('link', { name: 'Dashboard' }).click();
+    }
+    await overview.first().waitFor();
+    assert.equal(await overview.count(), 1);
+    assert.deepEqual(await a.locator('.sample-grid a strong').allTextContents(), ['1', '0', '0', '0', '0']);
+  }
+  console.log('PASS five dashboard returns with a single overview and accurate counts');
   await testNavigation(a, pathA);
   if (process.argv.includes('--navigation-only')) return;
   await a.getByText('Product and color workspace', { exact: true }).click();

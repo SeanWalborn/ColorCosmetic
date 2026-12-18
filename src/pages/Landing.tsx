@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+import { accountApi, accountsConfigured, destination, type Profile } from '../api/accounts';
 import { Link, Outlet, useParams } from 'react-router-dom';
 import Account from './Account';
 import { ArrowRight, Building2, FileText, GitCompareArrows, Layers3, Palette, Users } from 'lucide-react';
@@ -11,6 +13,47 @@ const features = [
   [FileText, 'Reports and Exports', 'Build a printable project snapshot for supplier and factory discussions.'],
 ] as const;
 
+function GuestLinks() {
+  return <><Link to="/about/login">Log In</Link><Link to="/about/signup">Sign Up</Link></>;
+}
+
+function PublicAccountLinks() {
+  const [dashboard, setDashboard] = useState<string | null | undefined>(accountsConfigured ? undefined : null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    if (!accountsConfigured) return;
+    let active = true;
+    accountApi<Profile>('/me').then(profile => {
+      if (active) setDashboard(destination(profile));
+    }).catch(() => {
+      // Public pages remain usable offline. Account screens handle connectivity errors.
+      if (active) setDashboard(null);
+    });
+    return () => { active = false; };
+  }, []);
+
+  async function logout() {
+    setBusy(true);
+    setError('');
+    try {
+      await accountApi('/logout', { method: 'POST' });
+      setDashboard(null);
+    } catch (reason) {
+      setError((reason as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (dashboard === undefined) return <span role="status">Checking session…</span>;
+  return dashboard ? <>
+    <Link to={dashboard}>Dashboard</Link>
+    <button className="secondary-button" disabled={busy} onClick={logout}>Log Out</button>
+    {error && <span role="alert">{error}</span>}
+  </> : <GuestLinks/>;
+}
+
 export default function Landing({ workspace = false }: { workspace?: boolean }) {
   const { section } = useParams();
   const home = !workspace && (!section || section === 'home');
@@ -19,7 +62,8 @@ export default function Landing({ workspace = false }: { workspace?: boolean }) 
       <Link className="landing-brand" to="/">Color Cosmetics</Link>
       <nav aria-label="Public navigation">
         <Link to="/">Home</Link><Link to="/about/features">Features</Link><Link to="/about/how-it-works">How It Works</Link>
-        <Link to="/about/login">Log In</Link><Link to="/about/signup">Sign Up</Link><Link className="primary-button" to="/demo">Try Demo</Link>
+        {section === 'login' || section === 'signup' ? <GuestLinks/> : !workspace && <PublicAccountLinks/>}
+        <Link className="primary-button" to="/demo">Try Demo</Link>
       </nav>
     </header>
     <main>

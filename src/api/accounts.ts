@@ -18,11 +18,16 @@ export async function accountApi<T = void>(path: string, options?: { method: 'PO
   try {
     response = await fetch(url, {
       credentials: 'include', method: options?.method,
+      signal: path === '/me' && !options ? AbortSignal.timeout(15000) : undefined,
       headers: options?.body ? { 'Content-Type': 'application/json' } : undefined,
       body: options?.body ? JSON.stringify(options.body) : undefined,
     });
   } catch {
-    throw new ApiError(503, 'The account service is unavailable. Try again later.');
+    throw new ApiError(503, 'Cannot reach the account service. Check your connection and retry.');
+  }
+  if ((path === '/me' || path === '/login') && response.status >= 500) throw new ApiError(response.status, 'The account service is temporarily unavailable. Please retry shortly.');
+  if (path === '/me' && !options && response.ok && !response.headers.get('content-type')?.includes('application/json')) {
+    throw new ApiError(502, 'The account service returned an unexpected response. Check the API address and retry.');
   }
   if (!response.ok) {
     const body = await response.json().catch(() => null);
@@ -37,4 +42,8 @@ export type CompanyRole = typeof companyRoles[number];
 export interface Profile {
   user: { id: string; first_name: string; last_name: string; email: string; job_title: string };
   memberships: { id: string; name: string; role: CompanyRole }[];
+}
+
+export function destination({ memberships }: Profile) {
+  return memberships.length === 1 ? `/company/${memberships[0].id}` : '/account/profile';
 }

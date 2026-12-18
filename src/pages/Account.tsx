@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { accountApi, ApiError, accountsConfigured, type Profile } from '../api/accounts';
+import { accountApi, ApiError, accountsConfigured, destination, type Profile } from '../api/accounts';
 
 function AccountFields({ invitation = false }: { invitation?: boolean }) {
   return <>
@@ -8,10 +8,6 @@ function AccountFields({ invitation = false }: { invitation?: boolean }) {
     <label>Last name<input name="lastName" autoComplete="family-name" required maxLength={100}/></label>
     {invitation && <label>Job title<input name="jobTitle" autoComplete="organization-title" maxLength={100}/></label>}
   </>;
-}
-
-function destination({ memberships }: Profile) {
-  return memberships.length === 1 ? `/company/${memberships[0].id}` : '/account/profile';
 }
 
 export default function Account({ mode }: { mode: 'login' | 'signup' | 'reset-request' | 'reset' | 'invitation' }) {
@@ -25,6 +21,7 @@ export default function Account({ mode }: { mode: 'login' | 'signup' | 'reset-re
   const headings = { login: 'Log In', signup: 'Create Company Account', 'reset-request': 'Request a Password Reset',
     reset: 'Set a New Password', invitation: 'Accept Company Invitation' };
 
+  const [retry, setRetry] = useState(false);
   const [checking, setChecking] = useState(accountsConfigured && (mode === 'login' || mode === 'signup'));
   useEffect(() => {
     if (!checking) return;
@@ -33,7 +30,10 @@ export default function Account({ mode }: { mode: 'login' | 'signup' | 'reset-re
       if (active) navigate(destination(profile), { replace: true });
     }).catch(reason => {
       if (!active) return;
-      if (!(reason instanceof ApiError && reason.status === 401)) setError(reason.message);
+      if (!(reason instanceof ApiError && reason.status === 401)) {
+        setError(reason.message);
+        setRetry(true);
+      }
       setChecking(false);
     });
     return () => { active = false; };
@@ -44,6 +44,7 @@ export default function Account({ mode }: { mode: 'login' | 'signup' | 'reset-re
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const fields = Object.fromEntries(new FormData(event.currentTarget));
+    setRetry(false);
     setBusy(true);
     setError('');
     setNotice('');
@@ -69,6 +70,7 @@ export default function Account({ mode }: { mode: 'login' | 'signup' | 'reset-re
         navigate('/about/login', { replace: true });
       }
     } catch (reason) {
+      setRetry((mode === 'login' || mode === 'signup') && reason instanceof ApiError && reason.status >= 500);
       setError((reason as Error).message);
     } finally {
       setBusy(false);
@@ -90,6 +92,11 @@ export default function Account({ mode }: { mode: 'login' | 'signup' | 'reset-re
         maxLength={128} autoComplete={newPassword ? 'new-password' : 'current-password'}/></label>}
       {newPassword && <label>Confirm password<input name="confirmation" type="password" required minLength={12} maxLength={128} autoComplete="new-password"/></label>}
       {error && <p className="form-error" role="alert">{error}</p>}
+      {retry && <button type="button" className="secondary-button" onClick={() => {
+        setError('');
+        setRetry(false);
+        setChecking(true);
+      }}>Retry connection</button>}
       {notice && <p role="status">{notice}</p>}
       <button className="primary-button" disabled={busy}>{headings[mode]}</button>
     </form>}
