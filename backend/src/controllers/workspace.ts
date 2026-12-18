@@ -10,6 +10,8 @@ const stats = ['projects', 'product_items', 'library_colors', 'factory_samples',
 export const workspaceOverview: RequestHandler = async (request, response) => {
   const actor = await sessionUser(request);
   const company = uuid.parse(request.params.company);
+  const page = z.coerce.number().int().min(1).max(1000000).default(1).parse(request.query.page);
+  const pageSize = 20;
   response.json(await transaction(async client => {
     await companyAccess(client, company, actor);
     const { rows: [counts] } = await client.query(`SELECT ${stats.map(table =>
@@ -20,8 +22,8 @@ export const workspaceOverview: RequestHandler = async (request, response) => {
                  h.previous->>'name',h.previous->>'code',h.previous->>'description',h.resource) AS label,
         u.first_name, u.last_name
        FROM workspace_history h LEFT JOIN users u ON u.id=h.actor_id
-       WHERE h.company_id=$1 ORDER BY h.recorded_at DESC,h.id DESC LIMIT 20`, [company]);
-    return { counts, activity };
+       WHERE h.company_id=$1 ORDER BY h.recorded_at DESC,h.id DESC LIMIT 21 OFFSET $2`, [company, (page - 1) * pageSize]);
+    return { counts, activity: activity.slice(0, pageSize), hasMore: activity.length > pageSize };
   }));
 };
 

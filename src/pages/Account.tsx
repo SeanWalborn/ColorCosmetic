@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { accountApi, accountsConfigured, type Profile } from '../api/accounts';
+import { accountApi, ApiError, accountsConfigured, type Profile } from '../api/accounts';
 
 function AccountFields({ invitation = false }: { invitation?: boolean }) {
   return <>
@@ -8,6 +8,10 @@ function AccountFields({ invitation = false }: { invitation?: boolean }) {
     <label>Last name<input name="lastName" autoComplete="family-name" required maxLength={100}/></label>
     {invitation && <label>Job title<input name="jobTitle" autoComplete="organization-title" maxLength={100}/></label>}
   </>;
+}
+
+function destination({ memberships }: Profile) {
+  return memberships.length === 1 ? `/company/${memberships[0].id}` : '/account/profile';
 }
 
 export default function Account({ mode }: { mode: 'login' | 'signup' | 'reset-request' | 'reset' | 'invitation' }) {
@@ -21,6 +25,22 @@ export default function Account({ mode }: { mode: 'login' | 'signup' | 'reset-re
   const headings = { login: 'Log In', signup: 'Create Company Account', 'reset-request': 'Request a Password Reset',
     reset: 'Set a New Password', invitation: 'Accept Company Invitation' };
 
+  const [checking, setChecking] = useState(accountsConfigured && (mode === 'login' || mode === 'signup'));
+  useEffect(() => {
+    if (!checking) return;
+    let active = true;
+    accountApi<Profile>('/me').then(profile => {
+      if (active) navigate(destination(profile), { replace: true });
+    }).catch(reason => {
+      if (!active) return;
+      if (!(reason instanceof ApiError && reason.status === 401)) setError(reason.message);
+      setChecking(false);
+    });
+    return () => { active = false; };
+  }, [checking, navigate]);
+
+  if (checking) return <p role="status">Checking session…</p>;
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const fields = Object.fromEntries(new FormData(event.currentTarget));
@@ -32,15 +52,15 @@ export default function Account({ mode }: { mode: 'login' | 'signup' | 'reset-re
       if (mode === 'login') {
         await accountApi('/login', { method: 'POST', body: fields });
         const profile = await accountApi<Profile>('/me');
-        navigate(profile.memberships.length === 1 ? `/company/${profile.memberships[0].id}` : '/account/profile');
+        navigate(destination(profile), { replace: true });
       } else if (mode === 'signup') {
         const result = await accountApi<{ companyId: string }>('/signup', { method: 'POST', body: fields });
-        navigate(`/company/${result.companyId}`);
+        navigate(`/company/${result.companyId}`, { replace: true });
       } else if (mode === 'invitation') {
         const result = await accountApi<{ companyId: string }>('/invitations/accept', {
           method: 'POST', body: { token, profile: existing ? undefined : fields },
         });
-        navigate(`/company/${result.companyId}`);
+        navigate(`/company/${result.companyId}`, { replace: true });
       } else if (mode === 'reset-request') {
         await accountApi('/reset-request', { method: 'POST', body: fields });
         setNotice('If the email is registered, a reset link will be sent.');

@@ -328,6 +328,14 @@ test('the catalog persists the complete item-to-revision chain and rejects dupli
 
   const otherCompany = await register(`Catalog outsider ${run}`, `outsider-${run}@example.test`);
   const otherRoot = `/companies/${otherCompany.id}/catalog`;
+  const recent = await (await request(baseB + '/workspace', { cookie: adminB })).json();
+  const older = await (await request(baseB + '/workspace?page=2', { cookie: adminB })).json();
+  assert.equal(recent.activity.length, 20);
+  assert.equal(recent.hasMore, true);
+  assert(older.activity.length > 0);
+  const ids = [...recent.activity, ...older.activity].map(event => event.id);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.equal((await request(baseB + '/workspace?page=2', { cookie: otherCompany.cookie })).status, 404);
   assert.equal((await request(filePath, { cookie: otherCompany.cookie })).status, 404);
   assert.equal((await request(archivePath + '/download', { cookie: otherCompany.cookie })).status, 404);
   assert.equal((await request(`${otherRoot}/references/${reference.id}`, { cookie: otherCompany.cookie })).status, 404);
