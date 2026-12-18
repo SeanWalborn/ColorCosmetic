@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
-import { LayoutDashboard, Layers3, Palette, ChartNoAxesCombined, UserRound, ChevronRight } from 'lucide-react';
+import { LayoutDashboard, Layers3, Palette, ChartNoAxesCombined, UserRound, ArrowLeft, ChevronRight } from 'lucide-react';
 import { resetDemo } from '../storage/demo';
 import { useUser } from '../state/UserContext';
 import { useWorkspace } from '../state/WorkspaceContext';
@@ -42,7 +42,9 @@ export default function AppLayout() {
       onChange={event => switchUser(event.target.value)}>{users.map(user =>
         <option key={user.id} value={user.id}>{user.name} · {user.role}</option>)}</select></label>}>
     <div className="demo-toolbar">
-      <strong>Demo Mode</strong><Link className="text-link" to="/about/signup">Create Company Account</Link>
+      <strong>Demo Mode</strong>
+      <Link className="secondary-button" to="/"><ArrowLeft size={16} aria-hidden="true"/>Back to Home</Link>
+      <Link className="text-link" to="/about/signup">Create Company Account</Link>
       <button className="secondary-button" disabled={resetting} onClick={() => void reset()}>Reset Demo</button>
     </div>
     {resetError && <p className="form-error" role="alert">{resetError}</p>}
